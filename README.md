@@ -17,3 +17,5 @@
 请将工程副本、快照和运行日志保存在版本库外或受忽略的 .turbo/ 目录中。
 
 [环境记录与探针复测](docs/environment.md)
+
+[立项申报书](docs/proposal.md)
