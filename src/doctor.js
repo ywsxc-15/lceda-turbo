@@ -49,10 +49,12 @@ export function rules(domains) {
 export async function doctor() {
   const start = performance.now()
   const system = windowsProxy()
+  const remaining = () => Math.max(100, Math.floor(4250 - (performance.now() - start)))
   const results = await Promise.all(hosts.map(async host => {
     const path = route(host, process.env, system)
-    const [current, direct] = await Promise.all([
-      path.unknown ? null : probe(host, path.proxy), probe(host)
+    const [direct, current] = await Promise.all([
+      probe(host, undefined, remaining()),
+      path.unknown ? null : probe(host, path.proxy, remaining())
     ])
     return { host, source: path.source, current, direct, diagnosis: diagnose(current, direct, path) }
   }))
