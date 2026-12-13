@@ -1,0 +1,8 @@
+node_modules/
+*.eprj3
+*.epro
+*.log
+.env
+.env.*
+.turbo/
+benchmarks/results/
