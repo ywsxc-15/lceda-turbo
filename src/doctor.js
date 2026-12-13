@@ -10,7 +10,7 @@ const reasons = {
 export function probe(host, proxy, timeout = 3200) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/_proxy$/i.test(k)))
   if (proxy) env.https_proxy = proxy
-  const args = ['-q', '-s', '--max-time', String(timeout / 1000),
+  const args = ['-q', '-s', '--head', '--max-time', String(timeout / 1000),
     '--output', process.platform === 'win32' ? 'NUL' : '/dev/null',
     '--write-out', '%{http_code} %{http_connect} %{time_total}', 'https://' + host + '/']
   if (!proxy) args.splice(1, 0, '--noproxy', '*')
