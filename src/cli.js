@@ -1,0 +1,31 @@
+#!/usr/bin/env node
+import { doctor } from './doctor.js'
+
+const [command, ...args] = process.argv.slice(2)
+const usage = '用法：lceda-turbo doctor [--json]'
+function summary(r) {
+  if (!r) return '无法解析'
+  return [r.status || '无状态码', r.tunnel && 'CONNECT=' + r.tunnel,
+    r.ms != null && r.ms + 'ms', r.error].filter(Boolean).join(' ')
+}
+if (command === '--help' || args.includes('--help')) {
+  console.log(usage)
+} else if (command !== 'doctor' || args.some(a => a !== '--json')) {
+  console.error(usage)
+  process.exitCode = 2
+} else {
+  const report = await doctor()
+  if (args.includes('--json')) console.log(JSON.stringify(report))
+  else {
+    for (const r of report.results) {
+      console.log(r.host, '[' + r.source + ']', '当前', summary(r.current), '| 直连', summary(r.direct), '|', r.diagnosis)
+    }
+    console.log('总耗时', report.elapsedMs, 'ms')
+    if (report.rules) {
+      console.log('Clash/Mihomo（放在 rules 中宽泛规则之前）\n' + report.rules.mihomo)
+      console.log('Windows 代理例外（用分号追加）\n' + report.rules.windows)
+      console.log('NO_PROXY（用逗号追加）\n' + report.rules.noProxy)
+    }
+  }
+  if (report.results.some(r => !['正常','当前已直连'].includes(r.diagnosis))) process.exitCode = 1
+}
