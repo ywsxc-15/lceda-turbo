@@ -1,7 +1,13 @@
 {
   "name": "lceda-turbo",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "面向 AI Agent 的嘉立创 EDA 批量事务、局部索引与防卡顿加速层",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ywsxc-15/lceda-turbo.git"
+  },
+  "keywords": ["easyeda", "jlceda", "eda", "mcp", "ai-agent"],
   "type": "module",
   "engines": {
     "node": ">=24"
