@@ -10,7 +10,7 @@ export async function sample(t) {
   const manifest = {
     projectPath, module: '电源', pageUuid: 'page',
     operations: [
-      { type: 'place', libraryUuid: 'lib', uuid: 'device', x: 10, y: 20 },
+      { type: 'place', libraryUuid: 'lib', name: 'Cap', uuid: 'device', x: 10, y: 20 },
       { type: 'modify', primitiveId: 'id', designator: 'C1' },
       { type: 'wire', line: [0, 0, 10, 0], net: 'GND' }
     ]

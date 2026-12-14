@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, realpath, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createSnapshot, rollbackSnapshot, verifySnapshot } from '../src/snapshot.js'
+import { projectInfo, createSnapshot, rollbackSnapshot, verifySnapshot } from '../src/snapshot.js'
 import { sample } from './sample.js'
 
 test('单文件清单记录已知 SHA-256，拒绝被篡改的副本与清单', async t => {
@@ -49,4 +49,47 @@ test('拒绝路径穿越、占用锁和目标形态改变', async t => {
   await rm(projectPath)
   await mkdir(projectPath)
   await assert.rejects(rollbackSnapshot(snapshotId, options), /形态/)
+})
+
+test('真实工程布局的两种入口保护同一目录并逐字节回滚', async t => {
+  const { cwd, options } = await sample(t)
+  const root = join(cwd, 'Board'), entry = join(root, 'Board.eprj3')
+  const sch = join(root, 'sch', 'Schematic1'), pcb = join(root, 'pcb')
+  await mkdir(sch, { recursive: true })
+  await mkdir(pcb)
+  const file = join(sch, 'P1.esch2'), bytes = Buffer.from([0, 255, 13, 10, 2])
+  await writeFile(entry, '{}')
+  await writeFile(file, bytes)
+  await writeFile(join(pcb, 'PCB1.epcb2'), 'pcb')
+  for (const path of [root, entry]) {
+    const { snapshotId, snapshotDir } = await createSnapshot(path, options)
+    const m = await verifySnapshot(snapshotDir)
+    assert.equal(m.type, 'directory')
+    assert.equal(m.entryFile, await realpath(entry))
+    assert.equal(m.rootPath, await realpath(root))
+    assert.deepEqual(m.files.map(f => f.path), ['Board.eprj3', 'pcb/PCB1.epcb2', 'sch/Schematic1/P1.esch2'])
+    await writeFile(file, 'corrupt')
+    await writeFile(root + '.turbo.lock', '')
+    await assert.rejects(rollbackSnapshot(snapshotId, options), /工程锁已存在，请确认无在途任务后清理/)
+    await rm(root + '.turbo.lock')
+    await rollbackSnapshot(snapshotId, options)
+    assert.deepEqual(await readFile(file), bytes)
+  }
+})
+
+test('目录优先同名入口，歧义拒绝，唯一异名入口按设计目录提升', async t => {
+  const { cwd } = await sample(t)
+  const dir = join(cwd, 'Custom')
+  await mkdir(dir)
+  const one = join(dir, 'One.eprj3')
+  await writeFile(one, '{}')
+  assert.equal((await projectInfo(one)).type, 'file')
+  assert.equal((await projectInfo(dir)).entryFile, await realpath(one))
+  await mkdir(join(dir, 'pcb'))
+  assert.equal((await projectInfo(one)).rootPath, await realpath(dir))
+  await writeFile(join(dir, 'Two.eprj3'), '{}')
+  await assert.rejects(projectInfo(dir), /唯一/)
+  const same = join(dir, 'Custom.eprj3')
+  await writeFile(same, '{}')
+  assert.equal((await projectInfo(dir)).entryFile, await realpath(same))
 })

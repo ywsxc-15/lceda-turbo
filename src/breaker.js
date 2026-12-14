@@ -1,4 +1,5 @@
-import { readFile, rm, writeFile } from 'node:fs/promises'
+import { lstat, readFile, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { doctor } from './doctor.js'
 
@@ -28,6 +29,9 @@ export async function guardWrites(projectPath, resetId) {
   }
   if (report.state !== 'OPEN' || !resetId || resetId !== report.snapshotId)
     throw new Error('请人工确认工程状态并提供对应熔断快照 ID')
+  const dir = report.snapshotDir ?? join('.turbo', 'snapshots', resetId)
+  if (!(await lstat(dir).catch(() => null))?.isDirectory())
+    throw new Error('快照缺失，无法回滚，保留熔断状态')
   const pending = projectPath + '.turbo.pending'
   try {
     if (await readFile(pending, 'utf8') !== resetId) throw new Error('待核实标记与熔断快照不符')
@@ -60,9 +64,9 @@ export async function withRetryAndBreaker(operation, options = {}) {
   }
   if (!verify) throw Object.assign(lastError, { attempts })
   const report = {
-    state: 'OPEN', projectPath, snapshotId, attempts, openedAt: new Date().toISOString(),
+    state: 'OPEN', projectPath, snapshotId, snapshotDir: options.snapshotDir, attempts, openedAt: new Date().toISOString(),
     message: attempts[0].error + '，结果待核实，禁止重放。快照 ' + snapshotId,
-    recovery: '停止写入，检查诊断和差异。人工确认无在途任务并关闭工程后，用 circuit-reset <projectPath> --confirm ' +
+    recovery: '停止写入，检查诊断和差异。人工确认无在途任务并关闭工程后，用 circuit-reset ' + JSON.stringify(projectPath) + ' --confirm ' +
       snapshotId + ' 解除，必要时执行 rollback ' + snapshotId
   }
   const file = projectPath + '.turbo.circuit.json'

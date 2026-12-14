@@ -16,10 +16,30 @@ async function info(path) {
 }
 
 export async function projectInfo(path) {
-  if (typeof path !== 'string' || !/\.eprj3$/i.test(resolve(path))) throw new Error('需要 .eprj3 工程路径')
+  if (typeof path !== 'string' || !path.trim()) throw new Error('需要 .eprj3 工程路径')
   const stat = await lstat(path)
   if (!stat.isFile() && !stat.isDirectory()) throw new Error('不支持链接或特殊工程')
-  return { projectPath: await realpath(path), type: stat.isFile() ? 'file' : 'directory' }
+  const input = await realpath(path)
+  const dir = stat.isDirectory() ? input : dirname(input)
+  const entries = await readdir(dir, { withFileTypes: true })
+  const files = entries.filter(e => e.isFile() && /\.eprj3$/i.test(e.name))
+  const same = files.find(e => e.name.toLowerCase() === basename(dir).toLowerCase() + '.eprj3')
+  let rootPath = input, entryFile = input
+  if (stat.isDirectory()) {
+    const entry = same ?? (files.length === 1 ? files[0] : null)
+    if (entry) entryFile = await realpath(join(dir, entry.name))
+    else if (!/\.eprj3$/i.test(input)) throw new Error('无法确定唯一 .eprj3 工程入口')
+  } else {
+    if (!/\.eprj3$/i.test(input)) throw new Error('需要 .eprj3 工程路径')
+    const layout = entries.some(e => e.isDirectory() && /^(sch|pcb)$/i.test(e.name))
+    let folderFormat = false
+    if (!layout && !same && files.length === 1 && stat.size <= 2 * 1024 * 1024) {
+      try { folderFormat = JSON.parse(await readFile(input, 'utf8'))?.format === 'folder' } catch {}
+    }
+    if (files.length === 1 && (layout || same || folderFormat)) rootPath = dir
+  }
+  return { projectPath: rootPath, rootPath, entryFile,
+    type: stat.isDirectory() || rootPath !== input ? 'directory' : 'file' }
 }
 
 export async function inventory(path, name) {
@@ -86,11 +106,16 @@ export async function verifySnapshot(snapshotDir) {
 
 export async function withProjectLock(project, action, resetId) {
   const lock = project + '.turbo.lock'
-  const handle = await open(lock, 'wx')
+  const handle = await open(lock, 'wx').catch(error => {
+    if (error.code === 'EEXIST') throw new Error('工程锁已存在，请确认无在途任务后清理')
+    throw error
+  })
   try {
     if (resetId === undefined) await guardWrites(project)
     if (resetId === undefined && await info(project + '.turbo.pending')) throw new Error('前次写入待核实，禁止重放或回滚')
-    if (await info(project + '.lock') || ((await lstat(project)).isDirectory() && await info(join(project, '.lock'))))
+    const { entryFile, type } = await projectInfo(project)
+    if (await info(project + '.lock') || (entryFile !== project && await info(entryFile + '.lock')) ||
+        (type === 'directory' && await info(join(project, '.lock'))))
       throw new Error('工程已锁定')
     if (resetId !== undefined) await guardWrites(project, resetId)
     return await action()

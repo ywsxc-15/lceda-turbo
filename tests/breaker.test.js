@@ -1,3 +1,4 @@
+import { rm } from 'node:fs/promises'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { sample } from './sample.js'
@@ -85,4 +86,14 @@ test('持续断连时仅重试连接，不能触发嵌套重试', async t => {
   await assert.rejects(batch_apply_module(manifest, options), { code: 'CIRCUIT_OPEN' })
   assert.deepEqual(calls, ['doctor', 'session', 'invoke', 'doctor', 'doctor', 'doctor'])
   assert.deepEqual(waits, [2000, 3000, 5000])
+})
+
+test('快照缺失拒绝重置并保留熔断', async t => {
+  const { projectPath, manifest, options } = await timeout(t)
+  await assert.rejects(batch_apply_module(manifest, options), { code: 'CIRCUIT_OPEN' })
+  const report = await circuitStatus(projectPath)
+  assert.ok(report.recovery.includes(JSON.stringify(projectPath)))
+  await rm(report.snapshotDir, { recursive: true })
+  await assert.rejects(resetCircuit(projectPath, report.snapshotId), /快照缺失/)
+  assert.equal((await circuitStatus(projectPath)).state, 'OPEN')
 })
