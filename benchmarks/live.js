@@ -42,33 +42,41 @@ function run(...args) {
 }
 
 const readyCode = `
-const dcPageUuid = '${dcPageUuid}'
-const deadline = Date.now() + ${loadMs}
-while (Date.now() < deadline) {
+  const dcPageUuid = '${dcPageUuid}';
   const p = await eda.dmt_Project.getCurrentProjectInfo();
-  if (p?.uuid) {
-    if (eda.dmt_Project.waitForReady) await eda.dmt_Project.waitForReady(p.uuid, 15000);
-    const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
-    if (Array.isArray(pages) && pages.length === 3 && pages.some(page => page.uuid === dcPageUuid && page.name === "DC")) {
-      const t = await eda.dmt_EditorControl.openDocument('${dcPageUuid}');
-      if (await eda.dmt_EditorControl.waitForDocumentReady(t || dcPageUuid, 20000) !== true) continue;
-      const parts = await eda.sch_PrimitiveComponent.getAll('part', false);
-      if (parts.some(c => /^C90[1-6]$/.test(c.getState_Designator()))) throw new Error('位号已存在')
-      if (parts.length >= 6) {
-        const targets = parts.slice(0, 6).map(c => ({
-          primitiveId: c.getState_PrimitiveId(),
-          oldDes: c.getState_Designator(),
-          x: c.getState_X(),
-          y: c.getState_Y()
-        }));
-        return { uuid: p.uuid, pages: pages.length, targets };
-      }
-    }
+  const pages = p?.uuid ? await eda.dmt_Schematic.getAllSchematicPagesInfo() : null;
+  if (!Array.isArray(pages) || pages.length !== 3 ||
+      !pages.some(pg => pg.uuid === dcPageUuid && pg.name === 'DC')) return { ready: false };
+  return { ready: true };
+`
+const targetsCode = `
+  const dcPageUuid = '${dcPageUuid}';
+  const t = await eda.dmt_EditorControl.openDocument(dcPageUuid);
+  if (await eda.dmt_EditorControl.waitForDocumentReady(t || dcPageUuid, 20000) !== true)
+    throw new Error('DC document load timeout');
+  const parts = await eda.sch_PrimitiveComponent.getAll('part', false);
+  if (parts.some(c => /^C90[1-6]$/.test(c.getState_Designator()))) throw new Error('位号已存在')
+  if (parts.length < 6) throw new Error('Expected at least six DC parts');
+  const targets = parts.slice(0, 6).map(c => ({
+    primitiveId: c.getState_PrimitiveId(),
+    oldDes: c.getState_Designator(),
+    x: c.getState_X(),
+    y: c.getState_Y()
+  }));
+  return { targets };
+`
+
+async function waitForTargets(invoke) {
+  const deadline = Date.now() + loadMs
+  while (Date.now() < deadline) {
+    await sleep(2000)
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) break
+    if (invoke(readyCode, Math.min(remaining, 90000)).ready) return invoke(targetsCode)
   }
-  await new Promise(r => setTimeout(r, 500));
+  throw new Error('Project load timeout')
 }
-throw new Error('Project load timeout');
-  `
+
 const dumpCode = `
   const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
   const out = [];
@@ -260,12 +268,12 @@ async function measure(method, targets) {
     const session = sessions().find(s => id(s) === id(opened))
     assert.ok(session && matches(session, project, entry), '无法确认临时工程路径')
     sid = id(session)
-    function invoke(code) {
+    function invoke(code, timeoutMs = 90000) {
       const file = join(cwd, 'invoke.js')
       writeFileSync(file, code)
-      return run('invoke', '--ext-uuid', 'eda', '--code-file', file, '--session', sid).value
+      return run('invoke', '--ext-uuid', 'eda', '--code-file', file, '--session', sid, '--timeout', String(timeoutMs)).value
     }
-    const info = invoke(readyCode)
+    const info = await waitForTargets(invoke)
     if (targets.length) assert.deepEqual(info.targets, targets)
     else targets.push(...info.targets)
     result = await method({ cwd, project: realpathSync(project), sid, invoke, ops: make9Ops(targets) })
