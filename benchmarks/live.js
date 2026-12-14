@@ -6,17 +6,21 @@ import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { inventory, projectInfo } from '../src/snapshot.js'
+import { batch_apply_module, query } from '../src/batch.js'
+import { circuitStatus } from '../src/breaker.js'
+import { digest, inventory, projectInfo, resetCircuit, rollbackSnapshot, verifySnapshot } from '../src/snapshot.js'
 
 const { values } = parseArgs({ options: {
   copy: { type: 'string' }, rounds: { type: 'string', default: '2' },
+  mode: { type: 'string', default: 'bench' },
   'load-ms': { type: 'string', default: '120000' }, help: { type: 'boolean' }
 } })
 const rounds = Number(values.rounds), loadMs = Number(values['load-ms'])
 if (values.help || !values.copy) {
-  console.log('node benchmarks/live.js --copy <授权隔离副本目录> [--rounds 2] [--load-ms 120000]，会在临时副本实写')
+  console.log('node benchmarks/live.js --copy <授权隔离副本目录> [--mode bench|fault|all] [--rounds 2] [--load-ms 120000]，会在临时副本实写')
   process.exit(values.help ? 0 : 2)
 }
+assert.ok(['bench', 'fault', 'all'].includes(values.mode), '无效 --mode')
 assert.ok(Number.isSafeInteger(rounds) && rounds > 0)
 assert.ok(Number.isSafeInteger(loadMs) && loadMs > 0 && loadMs <= 600000)
 const { rootPath: source, entryFile, type } = await projectInfo(values.copy)
@@ -158,11 +162,63 @@ function turbo({ cwd, project, ops, sid }) {
   const query = command('query-designators', project, 'C901,C902,C903,C904,C905,C906',
     '--page', dcPageUuid, '--live', '--session', sid)
   const liveQueryMs = Math.round(performance.now() - liveStart)
+  const indexCacheBytes = lstatSync(join(cwd, '.turbo', 'index', digest(realpathSync(project)) + '.live.json')).size
+  assert.ok(indexCacheBytes > 0)
   command('query-region', project, '1000,520,1100,680', '--page', dcPageUuid)
   command('diff', batch.snapshot.snapshotId)
   const elapsedMs = Math.round(performance.now() - start)
   return { elapsedMs, agentToolCalls, lcedaSubprocessCalls: readFileSync(countFile).length,
-    bytes, liveQueryMs, verifiedCount: verify(ops, query.components) }
+    bytes, liveQueryMs, indexCacheBytes, verifiedCount: verify(ops, query.components) }
+}
+
+// 仅在真实保存返回后丢弃回执。若实际调用失败，不允许自动重置。
+async function fault({ cwd, project, sid, ops }) {
+  const manifest = { projectPath: project, module: 'DC 回执超时', pageUuid: dcPageUuid, operations: ops }
+  const calls = [], delays = []
+  let writes = 0, injected = false
+  const options = {
+    sessionId: sid, snapshotRoot: join(cwd, 'snapshots'), sessionRoot: join(cwd, 'sessions'),
+    sleep(ms) { delays.push(ms); return sleep(ms) },
+    doctorFn: () => query('doctor'),
+    run(cmd, ...args) {
+      calls.push(cmd)
+      if (cmd !== 'invoke') return query(cmd, ...args)
+      assert.equal(++writes, 1, '禁止重放')
+      const saved = query(cmd, ...args)
+      assert.ok(saved.saved === true && saved.count === ops.length)
+      injected = true
+      throw new Error('INJECTED_REQUEST_TIMEOUT')
+    }
+  }
+  const open = { code: 'CIRCUIT_OPEN' }
+  await assert.rejects(batch_apply_module(manifest, options), open)
+  const { state, attempts, snapshotId, snapshotDir } = await circuitStatus(project)
+  assert.equal(state, 'OPEN')
+  assert.ok(injected)
+  assert.deepEqual(delays, [2000, 3000, 5000])
+  assert.deepEqual(attempts.map(a => a.action), ['write', 'verify', 'verify', 'verify'])
+  assert.deepEqual(calls, ['doctor', 'session', 'invoke', ...Array(3).fill(['doctor', 'session']).flat()])
+  const before = await verifySnapshot(snapshotDir)
+  assert.equal(before.files.length, 7)
+  const initialWrites = writes
+  await assert.rejects(batch_apply_module(manifest, options), open)
+  await assert.rejects(rollbackSnapshot(snapshotId, options), open)
+  assert.equal(writes, initialWrites)
+  await assert.rejects(resetCircuit(project, '0'.repeat(64)), /人工确认/)
+  assert.equal((await circuitStatus(project)).state, 'OPEN')
+  const reset = await resetCircuit(project, snapshotId)
+  assert.equal(reset.state, 'CLOSED')
+  return async function afterClose() {
+    const changed = await inventory(project)
+    assert.ok(before.files.some(f => /\.esch2$/i.test(f.path) &&
+      changed.files.some(c => c.path === f.path && c.sha256 !== f.sha256)), '未检测到原理图落盘变化')
+    const restored = await rollbackSnapshot(snapshotId, options)
+    assert.ok(restored.verified)
+    assert.deepEqual(await inventory(project), { files: before.files, directories: before.directories })
+    return { injection: 'timeout-after-save', writes, verifyDelaysMs: delays, stateBeforeReset: state,
+      writesWhileOpen: writes - initialWrites, wrongIdRejected: true, stateAfterReset: reset.state,
+      sessionExited: true, restoredFiles: restored.fileCount, sha256MatchPercent: 100 }
+  }
 }
 
 const sessions = () => run('session', 'list').value
@@ -178,7 +234,11 @@ async function closeSession(sid) {
   run('session', 'close', '--session', sid, '--destroy')
   for (let i = 0; i < 15; i++) {
     await sleep(1000)
-    if (!sessions().some(s => id(s) === sid && s.status === 'alive')) return
+    const session = sessions().find(s => id(s) === sid)
+    if (!session) return
+    if (session.status === 'alive') continue
+    if (session.status === 'closed') run('session', 'abort', '--session', sid)
+    return
   }
   throw new Error('测试会话未退出，请关闭对应测试窗口并等待进程退出')
 }
@@ -193,7 +253,7 @@ async function measure(method, targets) {
     return true
   } })
   const prior = new Set(sessions().map(id))
-  let sid
+  let sid, result
   try {
     const opened = run('open', '--path', entry).value
     assert.ok(opened.sessionId != null && !prior.has(id(opened)), '拒绝复用已有会话')
@@ -208,25 +268,29 @@ async function measure(method, targets) {
     const info = invoke(readyCode)
     if (targets.length) assert.deepEqual(info.targets, targets)
     else targets.push(...info.targets)
-    return method({ cwd, project, sid, invoke, ops: make9Ops(targets) })
+    result = await method({ cwd, project: realpathSync(project), sid, invoke, ops: make9Ops(targets) })
   } finally {
     // open 超时也可能已创建窗口。仅清理本次新增且路径精确匹配的会话。
     const owned = sid ? [sid] : sessions().filter(s => !prior.has(id(s)) && matches(s, project, entry)).map(id)
     for (const sessionId of owned) await closeSession(sessionId)
+    await sleep(3000)
+    assert.ok(!sessions().some(s => owned.includes(id(s)) || matches(s, project, entry)), '测试会话仍在列表中')
   }
+  return method === fault ? result() : result
 }
 
 const report = { environment: 'live-eda', node: process.version, platform: process.platform,
-  plannedRounds: rounds, loadMs, runs: [] }
+  mode: values.mode, plannedRounds: values.mode === 'fault' ? 0 : rounds, loadMs, runs: [] }
 try {
   const targets = []
-  for (let i = 0; i < rounds; i++) {
+  for (let i = 0; i < report.plannedRounds; i++) {
     const pair = { round: i + 1 }
     for (const method of i % 2 ? [turbo, baseline] : [baseline, turbo])
       pair[method.name] = await measure(method, targets)
     report.runs.push(pair)
     console.error('完成轮次', i + 1, '/', rounds)
   }
+  if (values.mode !== 'bench') report.fault = await measure(fault, targets)
   rmSync(root, { recursive: true, maxRetries: 5, retryDelay: 500 })
 } catch (error) {
   report.failed = true

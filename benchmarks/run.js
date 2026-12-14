@@ -62,7 +62,7 @@ async function fault(temp) {
   const delays = [], calls = []
   let diagnostics = 0
   const options = {
-    snapshotRoot: join(temp, 'snapshots'),
+    snapshotRoot: join(temp, 'snapshots'), sessionRoot: join(temp, 'sessions'),
     sleep: ms => delays.push(ms),
     doctorFn() { diagnostics++; return diagnostic('http://127.0.0.1:1') },
     async run(cmd) {

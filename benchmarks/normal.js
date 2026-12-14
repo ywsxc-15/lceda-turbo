@@ -41,7 +41,7 @@ async function trial(dir, turbo) {
     assert.equal(response.ok, true)
     return turbo ? response.value : report(response.value)
   }
-  const options = { run, snapshotRoot: join(dir, 'snapshots'), indexRoot: join(dir, 'index') }
+  const options = { run, snapshotRoot: join(dir, 'snapshots'), indexRoot: join(dir, 'index'), sessionRoot: join(dir, 'sessions') }
   const start = performance.now()
   if (turbo) {
     const index = await getIndex(root, options)
@@ -61,12 +61,12 @@ async function trial(dir, turbo) {
     assert.equal(diff.structured.components.modified.length, 2)
     assert.equal(diff.structured.wires.added.length, 3)
   } else {
-    const session = await sessionFor(root, run)
+    const session = await sessionFor(root, run, options)
     const full = () => run('invoke', '--full', 'all', '--session', session)
     assert.deepEqual(full(), initial)
     for (const op of operations) {
       const file = join(dir, 'op.js')
-      await writeFile(file, compileModule({ ...manifest, operations: [op] }))
+      await writeFile(file, compileModule({ ...manifest, operations: [op] }, { uuid: 'demo' }))
       assert.equal(run('invoke', '--code-file', file, '--session', session).saved, true)
     }
     // 两次独立的核验请求，各自拉取完整图元。
