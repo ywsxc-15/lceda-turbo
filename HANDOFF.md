@@ -3,8 +3,8 @@
 更新时间：2026-12-14 22:51（UTC+8）
 仓库：`https://github.com/ywsxc-15/lceda-turbo`
 本地路径：`C:\Users\15248\Documents\Codex\2026-12-13\eda-eda-ai-lceda-turbo-ai\outputs\lceda-turbo`
-当前 `main`：`65c816d`（28 commits，42 个跟踪文件，工作区干净）
-当前标签：`v0.2.0-phase4b`（上一节点 `v0.1.0-phase4a`）
+当前标签：`v0.2.0-phase4b`（指向 Phase 4B 代码基线 `65c816d`）；上一节点 `v0.1.0-phase4a`
+当前 HEAD：本 HANDOFF 文档提交（在 `65c816d` 之上，仅文档变更；`5edf628` 是其首个文档提交，以 `git log` 为准）；Phase 4B 基线 28 commits、42 文件；含本文件后共 29 commits、43 个跟踪文件，工作区干净。
 许可证：MIT；公开仓库；赛事：嘉立创EDA AI驱动硬件开发工具生态热身赛 · 工具生态赛道。
 
 > **用户最新指令（2026-12-14 22:05）：Phase 4B 做完即停止工作，不进入 Phase 5。**
@@ -144,7 +144,7 @@
 ### 4.1 新会话第一件事（只读确认，不修改）
 
 1. 读取本 `HANDOFF.md`、`README.md`、`docs/results/phase4-e2e.md`、`docs/results/live-e2e.json`、`src/batch.js`、`src/snapshot.js`、`src/index.js`、`tests/snapshot.test.js`、`benchmarks/live.js`。
-2. 检查：`git status -sb`（应干净）、`git log -n 3`、`git tag --sort=-creatordate`；确认 HEAD=`65c816d`、tag=`v0.2.0-phase4b`。
+2. 检查：`git status -sb`（应干净）、`git log -n 3`、`git tag --sort=-creatordate`；确认 tag `v0.2.0-phase4b` 指向 `65c816d`（Phase 4B 代码基线），当前 HEAD 为本 HANDOFF 文档提交或其后的文档提交。
 3. 运行 `node --test`（应 43/43）与 `node benchmarks/run.js --json`（应三项通过），不要访问真实 EDA/改原工程。
 4. 向用户确认已读取 HANDOFF 和代码，复述当前状态、核心约束与未解决项；**不要自行推进 Phase 5，不要修改文件，除非用户明确要求**。
 
@@ -207,6 +207,7 @@ node benchmarks/live.js --copy 'D:/lab/isolated/16P1D_EDA_complete' --rounds 2 -
 - 43/43 tests；离线 bench 3/3；真机 E2E 1 次；真机基准 2/5 轮；真实代理 4.235s。
 - 原工程 16P1D_EDA_complete 文件 mtime 保持 2026-12-08 / 2026-12-04；测试只用临时副本。
 - 当前 `docs/model-validation.md` 未测；`docs/video-script.md` 未录制；正式提交未做。
+- Phase 4B 代码基线 = `65c816d`（tag `v0.2.0-phase4b`，28 commits、42 文件）；当前 HEAD 包含 HANDOFF 文档提交（仅文档改动）。
 
 ---
 
