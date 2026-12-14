@@ -45,13 +45,13 @@ test('离线预演完整编译与校验快照，如实返回人工确认项', as
   assert.deepEqual(report.manualChecks.map(c => c.status), ['unknown', 'unknown'])
   const dir = report.snapshot.snapshotDir
   await verifySnapshot(dir)
-  assert.equal(await readFile(join(dir, 'module.js'), 'utf8'), compileModule(manifest))
+  assert.equal(await readFile(join(dir, 'module.js'), 'utf8'), compileModule(manifest, { name: '样本 A' }))
   assert.equal(await readFile(manifest.projectPath, 'utf8'), 'abc')
 })
 
 function source(calls) {
   return {
-    dmt_Project: { getCurrentProjectInfo: () => ({ uuid: 'project' }) },
+    dmt_Project: { getCurrentProjectInfo: () => ({ uuid: 'project', name: '样本 A' }) },
     dmt_Schematic: {
       getAllSchematicPagesInfo: () => [{ uuid: 'page', name: 'P1', parentSchematicUuid: 's' }],
       getSchematicInfo: () => ({ name: 'Schematic1' })
@@ -78,13 +78,13 @@ test('单次下发执行三种操作，字符串保持数据语义，末尾只�
   assert.equal((await batch_apply_module(manifest, { ...options, run })).saved, true)
   assert.deepEqual(calls, ['invoke', 'place', 'modify', manifest.operations[2].net, 'new', 'id', 'save'])
   eda.dmt_Project.getCurrentProjectInfo = () => ({})
-  await assert.rejects(new AsyncFunction('eda', compileModule(manifest))(eda), /不匹配/)
+  await assert.rejects(new AsyncFunction('eda', compileModule(manifest, { name: '样本 A' }))(eda), /不匹配/)
 })
 
 test('操作失败中止保存，保存返回 false 时不得报告成功', async t => {
   const { manifest } = await sample(t)
   manifest.operations = manifest.operations.slice(0, 1)
-  const execute = new AsyncFunction('eda', compileModule(manifest))
+  const execute = new AsyncFunction('eda', compileModule(manifest, { name: '样本 A' }))
   const eda = source([])
   const component = eda.sch_SourcePrimitiveComponent
   component.add = () => undefined
@@ -120,6 +120,17 @@ test('模拟官方 CLI 子进程核对 JSON 信封、会话参数与代码文件
   })
   assert.equal(result.status, 0, result.stderr)
   assert.equal(JSON.parse(result.stdout).saved, true)
+  // 第二个 CLI 进程必须从默认目录复用会话，任何额外预检都让测试失败。
+  for (const name of ['doctor', 'session']) await writeFile(join(cwd, name), 'process.exit(1)')
+  await writeFile(join(cwd, 'invoke'), `
+    require('node:assert/strict').equal(process.argv.at(-1), '9')
+    console.log(JSON.stringify({ ok: true, value: { pageUuid: 'page', components: [], wires: [] } }))
+  `)
+  const live = spawnSync(process.execPath, [cli, 'query-designators', projectPath, 'C1', '--live', '--session', '9', '--json'], {
+    cwd, encoding: 'utf8', env: { ...process.env, LCEDA_CLI: process.execPath }
+  })
+  assert.equal(live.status, 0, live.stderr)
+  assert.equal(JSON.parse(live.stdout).source, 'live')
 })
 
 test('超时保留快照并阻断后续重放和回滚', async t => {
@@ -138,6 +149,7 @@ test('显式 GUI 会话核对工程，拒绝其他路径和缺少器件名的清
   const { manifest, options, projectPath, cwd } = await sample(t)
   const eda = source([])
   options.sessionId = '42'
+  eda.dmt_Project.getCurrentProjectInfo = () => ({ uuid: 'other', name: '样本 B' })
   options.run = adapter(null, async file => {
     const execute = new AsyncFunction('eda', await readFile(file, 'utf8'))
     await assert.rejects(execute(eda), /工程不匹配/)
@@ -145,7 +157,7 @@ test('显式 GUI 会话核对工程，拒绝其他路径和缺少器件名的清
     return execute(eda)
   })
   assert.ok((await batch_apply_module(manifest, options)).saved)
-  await assert.rejects(preflightCheck(projectPath, { ...options, run: adapter(cwd) }), /会话/)
+  await assert.rejects(preflightCheck(projectPath, { ...options, forceRefresh: true, run: adapter(cwd) }), /会话/)
   await assert.rejects(preflightCheck(projectPath, { ...options, sessionId: '9' }), /会话/)
   delete manifest.operations[0].name
   assert.throws(() => compileModule(manifest), /格式/)

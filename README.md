@@ -94,6 +94,10 @@ node src/cli.js diff $snapshotId --json
 
 将 $snapshotId 设为报告里的 snapshotId。快照和索引位于当前工作目录的 .turbo/snapshots、.turbo/index。快照覆盖子目录和空目录，拒绝链接与特殊文件。回滚会移除快照后新增的工程内容，先校验副本，再在同一文件系统分步重命名替换并复核，替换校验失败时尝试恢复旧目录。两个重命名之间存在中断窗口。工程根旁的 .turbo.lock、.turbo.pending、.turbo.circuit.json 分别用于互斥、待核实标记和熔断记录。
 
+`.turbo/sessions/` 默认缓存会话 ID 30 秒，命中不续期。工程目录与入口文件共用记录，自动匹配与各个显式 `--session` 分开缓存。过期或损坏时重新探测。每次批处理写入或 `--live` 提取前都核对当前工程，优先比对 UUID，缺失时按名称核对，无法区分同名工程。
+
+缓存命中后若会话失效或断连，`--live` 清除记录并重新探测一次。写入失败不重放，熔断核验每次都绕过缓存，实时执行 `doctor` 和 `session list`。
+
 ## 熔断与人工恢复
 
 连接预检、实时只读提取失败后依次等待 2、3、5 秒，最多重试三次。写入 invoke 只发一次，结果未知时按相同节奏核验连接和会话。仅连接恢复不能确认保存。JS 调用方可注入只读 verifyFn，回执须匹配 snapshotId、saved 和 count。默认无独立回执，三次仍未知或确认异常即进入 OPEN。

@@ -68,6 +68,7 @@ test('活动页只读提取脚本经目标会话执行，断开后复用缓存',
   const primitive = fields => Object.fromEntries(Object.entries(fields).map(([k, v]) => ['getState_' + k, () => v]))
   const calls = []
   const eda = {
+    dmt_Project: { getCurrentProjectInfo: () => ({ uuid: 'project', name: '样本 A' }) },
     dmt_EditorControl: {
       openDocument(id) { calls.push(id); return 'tab' },
       waitForDocumentReady(id, timeout) { calls.push([id, timeout]); return true }

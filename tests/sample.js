@@ -16,5 +16,5 @@ export async function sample(t) {
     ]
   }
   return { cwd, projectPath, manifest, options: { snapshotRoot: join(cwd, 'snapshots'),
-    indexRoot: join(cwd, 'index'), sleep: () => {}, doctorFn: () => ({ results: [] }) } }
+    sessionRoot: join(cwd, 'sessions'), indexRoot: join(cwd, 'index'), sleep: () => {}, doctorFn: () => ({ results: [] }) } }
 }

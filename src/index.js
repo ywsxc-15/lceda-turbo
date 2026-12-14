@@ -2,7 +2,7 @@ import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/
 import { randomUUID } from 'node:crypto'
 import { basename, join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { expectedProject, query, sessionFor } from './batch.js'
+import { expectedProject, query, resolveSession } from './batch.js'
 import { withRetryAndBreaker } from './breaker.js'
 import { digest, inventory, outside, projectInfo, readSnapshot } from './snapshot.js'
 
@@ -45,12 +45,10 @@ export function buildIndex(projectPath, data, rawBytes = bytes(data)) {
 
 // 只在编辑器内执行。仅返回活动原理图页的必要字段。
 async function extract(eda, targetPageUuid, expected) {
-  if (expected) {
-    const proj = await eda.dmt_Project.getCurrentProjectInfo()
-    const matchName = name => [proj?.name, proj?.friendlyName].includes(name) || Boolean(proj?.name?.endsWith('/' + name))
-    if (!proj?.uuid || (expected.uuid ? expected.uuid !== proj.uuid : !matchName(expected.name)))
-      throw new Error('当前工程不匹配')
-  }
+  const proj = await eda.dmt_Project.getCurrentProjectInfo()
+  const matchName = name => [proj?.name, proj?.friendlyName].includes(name) || Boolean(proj?.name?.endsWith('/' + name))
+  if (!proj?.uuid || !expected || (expected.uuid ? expected.uuid !== proj.uuid : !expected.name || !matchName(expected.name)))
+    throw new Error('当前工程不匹配')
   if (targetPageUuid && eda.dmt_EditorControl?.openDocument) {
     const control = eda.dmt_EditorControl
     const tabId = await control.openDocument(targetPageUuid)
@@ -74,21 +72,41 @@ async function extract(eda, targetPageUuid, expected) {
   return { pageUuid: page.uuid, components, wires }
 }
 
+function disconnected(error) {
+  return /session[ _-]*(not[ _-]*found|closed|expired|invalid|lost|offline)|disconnect|not[ _-]*connected|connect(ion)?[ _-]*(fail|lost|refused|reset|closed)|ECONN(RESET|REFUSED)|EPIPE|会话不存在|断连|连接失败|连接已断开/i
+    .test([error?.code, error?.message, error?.cause?.message].join(' '))
+}
+
 async function live(projectPath, root, options) {
-  const { run = query, sleep, sessionId, targetPageUuid } = options
-  const params = JSON.stringify([targetPageUuid, await expectedProject(projectPath, sessionId)])
-  const file = join(root, randomUUID() + '.js')
-  await writeFile(file, 'return await (' + extract.toString() + ')(eda, ...' + params + ')', { flag: 'wx' })
-  try {
-    return await withRetryAndBreaker(async () => {
-      const session = await sessionFor(projectPath, run, options)
-      const result = await run('invoke', '--code-file', file, '--session', session)
+  const { run = query, sleep, targetPageUuid } = options
+  let refreshing = false
+  async function read() {
+    const session = await resolveSession(projectPath, run, refreshing ? { ...options, forceRefresh: true } : options)
+    const expected = await expectedProject(projectPath)
+    const params = JSON.stringify([targetPageUuid, expected])
+    const file = join(root, randomUUID() + '.js')
+    await writeFile(file, 'return await (' + extract.toString() + ')(eda, ...' + params + ')', { flag: 'wx' })
+    try {
+      const result = await run('invoke', '--code-file', file, '--session', session.id)
       if (!Array.isArray(result?.components) || !Array.isArray(result.wires)) throw new Error('未收到完整图元摘要')
       return result
-    }, { sleep })
-  } finally {
-    await rm(file)
+    } catch (error) {
+      if (disconnected(error)) {
+        if (session.file) await rm(session.file, { force: true })
+        refreshing = session.cached
+      }
+      throw error
+    } finally {
+      await rm(file)
+    }
   }
+  return withRetryAndBreaker(async () => {
+    if (!refreshing) return read()
+    // 复用失败只占用一次已有的只读重试，重探失败也不再循环。
+    try { return await read() } catch (error) {
+      throw Object.assign(error, { confirmedFailure: true })
+    }
+  }, { sleep })
 }
 
 // 只扫描元数据判定缓存是否有效，命中时无需再读取原工程内容。

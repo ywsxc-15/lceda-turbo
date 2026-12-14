@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process'
-import { readFile, stat, realpath, rm, writeFile } from 'node:fs/promises'
-import { basename, isAbsolute, join } from 'node:path'
-import { createSnapshot, projectInfo, withProjectLock } from './snapshot.js'
+import { randomUUID } from 'node:crypto'
+import { lstat, mkdir, readFile, rename, stat, realpath, rm, writeFile } from 'node:fs/promises'
+import { basename, isAbsolute, join, resolve } from 'node:path'
+import { createSnapshot, digest, outside, projectInfo, withProjectLock } from './snapshot.js'
 import { withRetryAndBreaker } from './breaker.js'
 
 export function object(properties, required = Object.keys(properties)) {
@@ -45,15 +46,47 @@ export function query(...args) {
   } catch (error) {
     if (!error.stdout) throw new Error('CLI 调用失败 ' + error.code)
     const failure = JSON.parse(error.stdout)
-    throw new Error(failure.error?.code || 'CLI 异常退出')
+    throw new Error(failure.error?.code || 'CLI 异常退出', { cause: failure.error })
   }
   const result = JSON.parse(output)
-  if (result.ok !== true) throw new Error(result.error?.code || 'CLI 查询失败')
+  if (result.ok !== true) throw new Error(result.error?.code || 'CLI 查询失败', { cause: result.error })
   return result.value
 }
 
-export async function sessionFor(projectPath, run, { sessionId } = {}) {
+export async function sessionFor(projectPath, run, options) {
+  return (await resolveSession(projectPath, run, options)).id
+}
+
+async function cachedSession(file, key, requested, ttl) {
+  try {
+    const info = await lstat(file)
+    if (!info.isFile() || info.size > 4096) return
+    const cached = JSON.parse(await readFile(file, 'utf8'))
+    if (cached?.key !== key || !Number.isSafeInteger(cached.checkedAt)) return
+    const age = Date.now() - cached.checkedAt
+    if (age >= 0 && age < ttl && typeof cached.id === 'string' && cached.id.trim() &&
+        (requested === null || requested === cached.id)) return cached.id
+  } catch (error) {
+    if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error
+  }
+}
+
+export async function resolveSession(projectPath, run, options = {}) {
+  const { sessionId, sessionTtlMs = 30000, forceRefresh } = options
   const { rootPath, entryFile } = await projectInfo(projectPath)
+  const requested = sessionId == null ? null : String(sessionId)
+  const key = digest(JSON.stringify([rootPath, entryFile, requested]))
+  const dir = resolve(options.sessionRoot ?? '.turbo/sessions')
+  const file = join(dir, key + '.json')
+  const enabled = Number.isSafeInteger(sessionTtlMs) && sessionTtlMs > 0
+  if (enabled) {
+    await outside(rootPath, dir)
+    if (forceRefresh) await rm(file, { force: true }).catch(() => {}) // 清理失败也必须实时核验
+    else {
+      const id = await cachedSession(file, key, requested, sessionTtlMs)
+      if (id) return { id, cached: true, file }
+    }
+  }
   const status = await run('doctor')
   if (status.connected !== true || status.versionMatch !== true) throw new Error('请检查编辑器连接与版本')
   const matches = []
@@ -69,24 +102,34 @@ export async function sessionFor(projectPath, run, { sessionId } = {}) {
   }
   if (matches.length !== 1 || matches[0].sessionId == null || !String(matches[0].sessionId).trim())
     throw new Error('目标工程没有唯一匹配的活动会话')
-  return String(matches[0].sessionId)
+  const id = String(matches[0].sessionId)
+  if (enabled) {
+    await mkdir(dir, { recursive: true, mode: 0o700 })
+    const tmp = file + '.' + randomUUID()
+    try {
+      await writeFile(tmp, JSON.stringify({ key, id, checkedAt: Date.now() }), { flag: 'wx', mode: 0o600 })
+      await rename(tmp, file)
+    } finally {
+      await rm(tmp, { force: true })
+    }
+  }
+  return { id, cached: false, file: enabled ? file : null }
 }
 
 export async function preflightCheck(path, options = {}) {
   const { projectPath } = await projectInfo(path)
-  const sessionId = options.dryRun ? null : await withRetryAndBreaker(
-    () => sessionFor(projectPath, options.run ?? query, options), { sleep: options.sleep })
+  const session = options.dryRun ? null : await withRetryAndBreaker(
+    () => resolveSession(projectPath, options.run ?? query, options), { sleep: options.sleep })
   const snapshot = await createSnapshot(projectPath, options)
   return {
-    projectPath, sessionId, connection: sessionId ? 'connected' : 'skipped', snapshot,
+    projectPath, sessionId: session?.id ?? null, connection: session ? 'connected' : 'skipped', snapshot,
     manualChecks: ['动态铺铜实时重建', '实时 DRC'].map(setting => ({ setting, status: 'unknown',
       action: '请在编辑器中人工确认，当前原理图接口无法可靠读取' }))
   }
 }
 
 // 显式 GUI 会话可能没有路径。优先比对本地工程 UUID，缺失时核对名称。
-export async function expectedProject(path, sessionId) {
-  if (sessionId == null) return null
+export async function expectedProject(path) {
   const { entryFile } = await projectInfo(path)
   const file = await stat(entryFile)
   if (file.isFile() && file.size <= 2 * 1024 * 1024) {
@@ -105,7 +148,7 @@ async function apply(eda, pageUuid, operations, expected) {
   const proj = await eda.dmt_Project.getCurrentProjectInfo()
   const projectId = proj?.uuid
   const matchName = name => [proj?.name, proj?.friendlyName].includes(name) || Boolean(proj?.name?.endsWith('/' + name))
-  if (!projectId || (expected && (expected.uuid ? expected.uuid !== projectId : !matchName(expected.name))))
+  if (!projectId || !expected || (expected.uuid ? expected.uuid !== projectId : !expected.name || !matchName(expected.name)))
     throw new Error('当前工程不匹配')
   const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo()
   const exact = pages?.filter(p => p.uuid === pageUuid)
@@ -153,7 +196,7 @@ async function apply(eda, pageUuid, operations, expected) {
   return { saved: true, count: operations.length, ...address }
 }
 
-export function compileModule(manifest, expected = null) {
+export function compileModule(manifest, expected) {
   if (!valid(manifestSchema, manifest)) throw new Error('模块清单格式错误')
   return 'return await (' + apply.toString() + ')(eda, ' + JSON.stringify(manifest.pageUuid) +
     ', ' + JSON.stringify(manifest.operations) + ', ' + JSON.stringify(expected) + ')'
@@ -162,9 +205,9 @@ export function compileModule(manifest, expected = null) {
 export async function batch_apply_module(manifest, options = {}) {
   if (!valid(manifestSchema, manifest)) throw new Error('模块清单格式错误')
   const { projectPath } = await projectInfo(manifest.projectPath)
-  const code = compileModule(manifest, await expectedProject(projectPath, options.sessionId))
   return withProjectLock(projectPath, async () => {
     const checks = await preflightCheck(projectPath, options)
+    const code = compileModule(manifest, await expectedProject(projectPath))
     const report = { ...checks, module: manifest.module, count: manifest.operations.length,
       dryRun: Boolean(options.dryRun), saved: false }
     const file = join(checks.snapshot.snapshotDir, 'module.js')
@@ -183,7 +226,7 @@ export async function batch_apply_module(manifest, options = {}) {
     }, {
       projectPath, snapshotId, snapshotDir: checks.snapshot.snapshotDir, sleep: options.sleep, doctorFn: options.doctorFn,
       async verify() {
-        const id = await sessionFor(projectPath, run, options)
+        const id = await sessionFor(projectPath, run, { ...options, forceRefresh: true })
         if (id !== checks.sessionId) throw Object.assign(new Error('会话已改变'), { confirmedFailure: true })
         // 连接恢复不能证明本次模块已保存。只有绑定这次快照的回执才可解除待核实状态。
         const receipt = await options.verifyFn?.({ projectPath, snapshotId, sessionId: id })
