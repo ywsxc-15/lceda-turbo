@@ -2,120 +2,106 @@
 
 #嘉立创EDA AI生态热身赛
 
-工具生态赛道参赛项目。为 AI Agent 提供嘉立创 EDA 专业版批量操作、局部查询、故障恢复和代理诊断能力。采用 [MIT 许可证](LICENSE)。
+Phase 4A · 工具生态赛道 · [MIT](LICENSE)
 
-Phase 3（0.1.0）提供局部索引、快照 Diff、限次退避与写入熔断、7 个 stdio MCP 工具及 [Agent 操作指南](skills/lceda-turbo/SKILL.md)。已用临时工程和模拟会话验证，真实编辑器提取、写入与性能指标待验。使用 Node.js 24 原生 ES 模块和内置测试运行器，零第三方依赖。
+工具本体不调用大模型（离线独立可用，属工具生态赛道），大模型经 MCP / `SKILL.md` 宿主接入。快照、回滚、本地索引、预演和三个基准可离线执行。真实批处理和实时查询需要嘉立创 EDA 专业版，联网诊断使用系统 curl。
 
-| 目录 | 用途 |
+| 目录 | 内容 |
 | --- | --- |
-| src/ | CLI 与 stdio MCP 入口，共用 EDA 适配器与业务逻辑 |
-| skills/lceda-turbo/ | Agent 调用指南 |
-| tests/ | 单元测试与集成测试 |
-| benchmarks/ | 真实工程验收脚本，本机结果放入忽略目录 results/ |
-| docs/ | 环境记录、立项申报书及验收口径 |
+| src/ | CLI、stdio MCP、Source 脚本编译、索引、快照、熔断与代理诊断 |
+| benchmarks/ | run.js 入口与故障、代理案例，normal.js 五轮对照，fixture.js 模拟 CLI 子进程 |
+| tests/ | node:test 单元测试、协议和端到端回归，含三项基准 |
+| skills/lceda-turbo/ | [宿主操作指南](skills/lceda-turbo/SKILL.md) |
+| docs/ | [环境记录](docs/environment.md)和[立项申报书](docs/proposal.md) |
 
-请将工程副本、快照和运行日志保存在版本库外或受忽略的 .turbo/ 目录中。
+## 安装步骤
 
-[环境记录与探针复测](docs/environment.md)
-
-[立项申报书](docs/proposal.md)
-
-## 代理诊断
-
-使用 Node.js 24 和系统 curl（本机 curl.exe 8.23.0）。在仓库根目录运行以下命令，无需安装 npm 依赖。
+1. 安装 Node.js 24，使用原生 ESM 和内置模块，零第三方依赖。
+2. 克隆仓库后进入仓库根目录。无需 npm install。Windows 若限制 npm.ps1，可用 npm.cmd。
+3. 仅在真机操作时，确认与编辑器配套的 lceda-pro 在 PATH 中，或将环境变量 LCEDA_CLI 指向该可执行文件。工程放在仓库外，固定一个工程外可写目录运行工具。
 
 ```powershell
-node src/cli.js doctor
-node src/cli.js doctor --timeout 8000 --json
+git clone https://github.com/ywsxc-15/lceda-turbo.git
+cd lceda-turbo
+node -v
+node src/cli.js --help
+```
+
+## 运行命令与 3 个可运行测试案例（含各案例预期结果）
+
+```powershell
 node --test
+npm run bench
+node benchmarks/run.js --case normal --json
+node benchmarks/run.js --case fault --json
+node benchmarks/run.js --case proxy --json
 ```
 
-默认共享探测预算为 4250 毫秒，JSON 的 timeoutMs 记录本次预算。--timeout 接受 1 至 2147483497 的正整数，进程启动等开销另计。出现双路径异常时，可用 --timeout 8000 复测并检查透明代理/TUN。
+默认 --case all。成功退出码为 0，断言失败或参数错误为非零。所有案例在临时目录执行并清理，报告标记 `environment: "offline-fixture"`。不访问真实工程、编辑器或公网。
 
-如需命令行短名，可在仓库根目录运行 `npm link`，然后使用 `lceda-turbo doctor`。退出码 0 表示正常，1 表示发现异常或无法判断，2 表示参数错误。JSON 中 results 包含域名、路径来源、两次探测的 HTTP 状态、CONNECT 状态、毫秒数及错误。affected 仅列出建议绕过的域名。
+- **C1 normal** 在 Demo60/Demo60.eprj3 与 sch/P1.json、P2.json 上，从两页共 60 个器件开始，放置 4 个、修改 2 个位号、连接 3 段导线。预期两组最终图元相同，64 个器件无重复，P2 不变，G1–G3 同时达标。
+- **C2 fault** 在 Board/Board.eprj3、sch/Schematic1/P1.esch2、pcb/PCB1.epcb2 上模拟部分写入和持续超时。预期写入一次，按 2、3、5 秒只读核验三次（加速时钟），OPEN 自动诊断，拒绝再次批处理、回滚和错误 ID。正确重置后回滚三个文件，逐项校验 SHA-256。
+- **C3 proxy** 在隔离环境对象注入 HTTPS_PROXY=http://127.0.0.1:1 并清空 NO_PROXY，用探测桩模拟五域名双路径。预期仅 lceda.cn 和 pro.lceda.cn 进入 affected，三种规则精确匹配，凭据不出现在结果中，耗时低于 5 秒。
 
-- 按 NO_PROXY、HTTPS_PROXY、ALL_PROXY、HTTP_PROXY、Windows 当前用户手动代理及例外解析路径。支持常见域名和 *.域名 例外。未执行 PAC 或自动发现脚本，显式 PAC 在没有环境代理覆盖时报告未知。直连仅绕过应用层代理，不能排除透明代理或 TUN 影响。
-- 同时对五个域名发出 HTTPS HEAD 请求，保留证书校验，不跟随重定向。2xx 和 3xx 视为可达。直连成功且代理失败，或代理耗时至少为直连两倍且多出至少 300 毫秒时，生成建议。单次波动不能证明存在拦截，请重复测量。
-- 将 Mihomo 片段放入 rules 列表，排在宽泛匹配规则前。Windows 片段用分号追加到代理例外，环境变量代理需用逗号追加到 NO_PROXY。工具不会修改设置。若代理由组织管理，请遵守其网络策略。
-- 本机复测中，注入仅对测试进程生效的 HTTPS_PROXY=http://127.0.0.1:1 并清空 NO_PROXY 后，五个代理请求均失败。单次总耗时 4751 毫秒，oshwhub.com、szlcsc.com、passport.jlc.com 直连成功，另两个域名直连超时。仅前三者生成规则。此记录不代表所有网络环境下均能在 5 秒内完成或定位全部域名。
+## 目标验收表（G1–G4，区分离线基准实测值与真机 EDA 待测项，绝不把合成数据冒充真机数据）
 
-## 工程快照和本地回滚
+以下是 Windows、Node.js 24.15.0 一次离线运行的记录。路径长度、进程启动和磁盘负载会影响结果。
 
-在工程外的固定工作目录运行。路径相对于当前工作目录解析。请先保存工程、停止其他写入，使用可信的本地副本。
+| 目标 | 门槛 | 离线基准实测 | 真机待测 |
+| --- | --- | --- | --- |
+| G1 外部 CLI 次数 | 减少 ≥70% | 14 → 3，减少 78.57% | 编辑器实际调用总数 |
+| G2 端到端中位数 | 减少 ≥40% | 4090 → 1181 ms，减少 71.12% | 含库访问、保存及实时刷新 |
+| G3 返回 JSON 字节 | 减少 ≥80% | 33782 → 3947 B，减少 88.32% | 实际工程、宿主上下文与 Token |
+| G4 有界退出与恢复 | 最多三次核验，OPEN 新增写入 0，恢复 100%，诊断 <5 s | 核验 3 次，新增 0，3/3 文件一致，代理桩约 0.94 ms | 编辑器超时、持久化与真实 curl 墙钟耗时 |
+
+C1 交替先后顺序跑五轮，每组从新副本开始。计时从首次预检或建索引开始，到核验完成为止，不含造数和跨组比较。每次 CLI 调用实际启动 Node 子进程，无人工延时。两组都执行 doctor、session list。Baseline 初读全板，逐条 invoke 并保存 9 次，位号和区域核验各读一次全板。Turbo 首建索引、整目录快照、单次 invoke 并保存一次，随后本地查位号、查区域和 Diff。保存包含在 invoke 内。G3 累加模型可见的紧凑 JSON UTF-8 字节，含基线预检、全量读取和操作回执，以及 Turbo 首建摘要、完整批处理报告、两次查询和 Diff。内部缓存和协议封装不计入。
+
+## 工程快照与 Source 批处理
+
+普通目录优先采用同名入口，否则要求唯一 .eprj3 文件。传入内层文件时，若父目录仅含这一个入口且有 sch、pcb 任一子目录或目录同名，保护范围提升为整个父目录。独立 .eprj3 文件及同后缀目录也可使用。用于回滚的整个目录应只存放本工程数据。
 
 ```powershell
-node src/cli.js snapshot "D:/eda/demo.eprj3" --json
-node src/cli.js rollback <snapshotId> --json
+$p = "D:/eda/Board"
+node src/cli.js snapshot $p --json
+node src/cli.js batch module.json --dry-run --json
 ```
 
-- 支持单文件和以 .eprj3 结尾的目录。默认保存到 `.turbo/snapshots/<snapshotId>/`。data 为副本，manifest.json 包含绝对路径、形态、时间、目录列表和各文件相对路径及 SHA-256。ID 为清单的 SHA-256。请保存返回的 ID，保护快照目录，勿接收不可信快照。
-- 回滚会覆盖原路径并移除快照之后新增的内容。**先关闭工程并确认没有在途写入。** 工具检查目标形态、相邻 .lock、目录内 .lock、Turbo 锁与待核实标记，无法识别所有外部占用。目标须存在，不支持符号链接或特殊文件。
-- 在同一文件系统暂存并校验副本，再替换并逐文件核对。恢复范围为文件内容与目录结构，不含权限、时间戳、未保存编辑和云端状态。进程意外中断时检查工程旁的 .turbo-restore-*，previous 可能保留替换前的工程。
-
-## 原理图模块批处理
-
-每份清单对应一个功能模块和一个活动原理图页。例如将下列内容保存为 module.json，替换示例路径、图页 UUID、库与器件 UUID、已有图元 ID。坐标使用原理图 API 单位（10 mil）。modify 目前仅修改已有器件位号，wire 每次创建一段导线。
+module.json 示例。先替换库、器件名、页 UUID、已有图元 ID 和实际坐标。
 
 ```json
 {
-  "projectPath": "D:/eda/demo.eprj3",
-  "module": "电源",
+  "projectPath": "D:/eda/Board/Board.eprj3",
+  "module": "电源去耦",
   "pageUuid": "page-uuid",
   "operations": [
-    { "type": "place", "libraryUuid": "lib-uuid", "uuid": "device-uuid", "x": 100, "y": 200 },
-    { "type": "modify", "primitiveId": "existing-id", "designator": "C1" },
-    { "type": "wire", "line": [100, 200, 120, 200], "net": "GND" }
+    { "type": "place", "libraryUuid": "lib-uuid", "name": "100nF", "designator": "C61", "x": 100, "y": 200 },
+    { "type": "modify", "primitiveId": "existing-id", "designator": "C62" },
+    { "type": "wire", "net": "VCC", "line": [100, 190, 120, 190] }
   ]
 }
 ```
 
-```powershell
-node src/cli.js batch module.json --dry-run --json
-node src/cli.js batch module.json --json
-```
-
-1. 先预演。预演跳过客户端连接，仍校验清单、创建并核验快照、写入 module.js。请按 manualChecks 人工确认动态铺铜实时重建与实时 DRC。当前原理图接口无法可靠判定两项状态，工具不会修改设置。预演无法判断库器件、图元是否存在或走线是否正确。
-2. 第二条命令会实际写入。先在专业版打开已保存的工作副本并激活目标图页。通过 PATH 中的 lceda-pro 或 LCEDA_CLI 指定的可执行文件核对 doctor 和 session list。要求版本匹配且只有一个活动会话的绝对路径匹配目标。执行期间不要切换窗口或修改工程。
-3. 每个模块单次调用 `invoke --code-file <file> --session <id>`，顺序执行并统一保存一次。saved 表示编辑器返回保存成功，本地持久化、网络连通性与云同步仍需核实。
-4. 执行失败可能留下部分变更。超时后代码仍可能运行，禁止重放。按下文处理熔断。进程意外退出仅遗留 .turbo.pending 或 .turbo.lock 时，需要人工核对快照、确认无在途任务并关闭工程后再清理孤立标记。
-
-## 局部索引与 Diff
+CLI batch 默认实写，预演会生成经校验的快照和 module.js，跳过连接检查。实写前先保存本地与云端版本，核对会话并停止其他写入。默认仅匹配唯一 alive 且路径指向工程根或入口的会话。显式 --session 也校验非空路径。GUI 无路径时必须指定 ID，脚本优先比对入口 UUID，缺失则按工程名称核对，重名工程请使用带路径的会话。按页 UUID 或唯一页名解析工程、原理图、图页，再用 Source API 批量操作，回读器件后统一保存。
 
 ```powershell
-$p = "D:/eda/demo.eprj3"
-node src/cli.js query-designators $p "U1,C1" --live --json
-node src/cli.js query-region $p "0,0,200,300" --page page-uuid --json
-node src/cli.js diff <snapshotId> --json
+node src/cli.js batch module.json --session 42 --json
+node src/cli.js query-designators $p "C61,C62" --live --session 42 --json
+node src/cli.js query-region $p "80,160,160,230" --page page-uuid --live --session 42 --json
+node src/cli.js diff $snapshotId --json
 ```
 
-- `--live` 通过官方 CLI 核对唯一会话并用只读 invoke 提取**活动原理图页**。nets 仅含器件直接声明的网络，可能为空，不能据此判定引脚未连接。切页或未保存编辑后需重新指定 --live。连接失败时显式报错，去掉 --live 可离线查询。
-- 默认按工程真实路径缓存到工作目录的 `.turbo/index/`。按文件列表、大小、ctime 和 mtime 判断失效。离线优先读取本地结构化数据或匹配索引，无法解析时尝试最近一次匹配的活动页缓存。检查 source 和 updatedAt，以免把旧页当作当前状态。文件已变化时需重新提取。
-- 离线解析单文件或目录中的 UTF-8 JSON，示例如下。也可使用 `pages: [{ uuid, components, wires }]` 分页，或用 JS 的 `getIndex(projectPath, { data })` 导入同结构数据。不解码专有二进制格式。位号精确匹配，矩形含边界，按器件原点和导线折线相交判定。省略 pageUuid 查询索引中的所有页。
-
-```json
-{
-  "pageUuid": "page-uuid",
-  "components": [
-    { "primitiveId": "p1", "designator": "C1", "x": 10, "y": 20, "footprint": "0603", "value": "10μF", "nets": ["GND"] }
-  ],
-  "wires": [{ "primitiveId": "w1", "net": "GND", "line": [10, 20, 30, 20] }]
-}
-```
-
-Diff 校验快照后按相对路径比较 SHA-256。两端本地文件均可解析时，structured 按 pageUuid 和 primitiveId 返回器件和导线的 added、removed、modified，否则为 null。Diff 不含编辑器未落盘内容。
-
-rawBytes 为离线文件总字节、传入或实时摘要的紧凑 JSON 字节，Diff 取两端文件字节之和。prunedBytes 按紧凑结果 JSON 的 UTF-8 字节计，含统计字段，不含换行和协议封装。reductionRatio 为缩减比例，小样本可能为负。60 器件模拟样本中，查询两个位号和一个局部区域分别缩减约 95% 和 93%。真实工程端到端字节和 Token 指标仍待验。
+将 $snapshotId 设为报告里的 snapshotId。快照和索引位于当前工作目录的 .turbo/snapshots、.turbo/index。快照覆盖子目录和空目录，拒绝链接与特殊文件。回滚会移除快照后新增的工程内容，先校验副本，再在同一文件系统分步重命名替换并复核，替换校验失败时尝试恢复旧目录。两个重命名之间存在中断窗口。工程根旁的 .turbo.lock、.turbo.pending、.turbo.circuit.json 分别用于互斥、待核实标记和熔断记录。
 
 ## 熔断与人工恢复
 
 连接预检、实时只读提取失败后依次等待 2、3、5 秒，最多重试三次。写入 invoke 只发一次，结果未知时按相同节奏核验连接和会话。仅连接恢复不能确认保存。JS 调用方可注入只读 verifyFn，回执须匹配 snapshotId、saved 和 count。默认无独立回执，三次仍未知或确认异常即进入 OPEN。
 
-OPEN 在工程旁写入 `.turbo.circuit.json`，自动运行一次网络 doctor，CLI 标准错误和 MCP 错误包含 attempts、doctor、snapshotId、recovery。后续批处理和回滚均被拦截，仍可查询、比对。**先停止操作并核实工程，确认没有在途写入、关闭工程后才可人工解除。** 用报告中相同的快照 ID 解除熔断与匹配的 pending 标记。如需恢复，立即执行回滚并核实云端版本。重置不会自动回滚，MCP 未开放重置。
+OPEN 在工程旁写入 `.turbo.circuit.json`，自动运行一次网络 doctor，CLI 标准错误和 MCP 错误包含 attempts、doctor、snapshotId、recovery。后续批处理和回滚均被拦截，仍可查询、比对。**先停止操作并核实工程，确认没有在途写入、关闭工程后才可人工解除。** 用报告中相同的快照 ID 解除熔断与匹配的 pending 标记。如需恢复，立即执行回滚并核实云端版本。快照目录缺失时拒绝重置。重置不会自动回滚，MCP 未开放重置。
 
 ```powershell
 node src/cli.js circuit-status $p --json
-node src/cli.js circuit-reset $p --confirm <snapshotId> --json
-node src/cli.js rollback <snapshotId> --json
+node src/cli.js circuit-reset $p --confirm $snapshotId --json
+node src/cli.js rollback $snapshotId --json
 ```
 
 ## stdio MCP 服务
@@ -127,9 +113,28 @@ node src/cli.js rollback <snapshotId> --json
 | lceda_doctor | 可选 timeoutMs |
 | lceda_snapshot | projectPath |
 | lceda_rollback | snapshotId |
-| lceda_batch_apply_module | manifest 为上面的清单对象，dryRun 默认 true，明确传 false 才写入 |
-| lceda_query_designators | projectPath、designators 非空字符串数组、可选 live |
-| lceda_query_region | projectPath、region 含 minX、minY、maxX、maxY 和可选 pageUuid，另可传 live |
+| lceda_batch_apply_module | 可选 sessionId，manifest 为上面的清单对象，dryRun 默认 true，明确传 false 才写入 |
+| lceda_query_designators | projectPath、designators 非空字符串数组、可选 live、sessionId、targetPageUuid |
+| lceda_query_region | projectPath、region 含 minX、minY、maxX、maxY 和可选 pageUuid，另可传 live、sessionId、targetPageUuid |
 | lceda_diff_since_snapshot | snapshotId，比较本地文件和可解析图元 |
 
 工具结果以 content 中的 JSON 文本返回。业务错误带 isError，协议和参数错误返回 JSON-RPC error。CLI 的 --json 可省略，运行错误写入标准错误。
+
+## 代理诊断
+
+```powershell
+node src/cli.js doctor --json
+node src/cli.js doctor --timeout 8000 --json
+```
+
+默认共享探测预算 3600 ms，启动开销另计。异常或无法判断时退出码为 1，参数错误为 2。慢网可用 8000 ms 复测。
+
+- 按 NO_PROXY、HTTPS_PROXY、ALL_PROXY、HTTP_PROXY、Windows 当前用户手动代理及例外解析路径。支持常见域名和 *.域名 例外。未执行 PAC 或自动发现脚本，显式 PAC 在没有环境代理覆盖时报告未知。直连仅绕过应用层代理，不能排除透明代理或 TUN 影响。
+- 同时对五个域名发出 HTTPS HEAD 请求，保留证书校验，不跟随重定向。2xx 和 3xx 视为可达。直连成功且代理失败，或代理耗时至少为直连两倍且多出至少 300 毫秒时，生成建议。单次波动不能证明存在拦截，请重复测量。
+- 将 Mihomo 片段放入 rules 列表，排在宽泛匹配规则前。Windows 片段用分号追加到代理例外，环境变量代理需用逗号追加到 NO_PROXY。工具不会修改设置。若代理由组织管理，请遵守其网络策略。
+
+## 完成情况与已知限制
+
+- Phase 4A 已覆盖整目录保护、原理图 Source 放置、改位号、导线、局部查询与熔断恢复。未实现 PCB 写入。导线坐标须为真实引脚连接点，需另行检查电气连通和 DRC。
+- 离线仅尝试解析不超过 2 MiB 的 .json 和 .eprj3 图元 JSON。真实 .esch2 记录流需 --live 首建缓存，指定页时会切换图页。实时缓存仅保留最近一页，磁盘变化后需重建。文件 Diff 仅比较已落盘内容，缺少可解析图元时 structured 为 null。
+- Source 保存成功不保证异步落盘已经完成。请核实落盘后再做 Diff 或关闭工程。快照仅保护本地文件，无法撤销云端操作。未在真实编辑器中执行本轮写入或测量性能。
