@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import { doctor } from './doctor.js'
+import { createSnapshot } from './snapshot.js'
 
 const [command, ...args] = process.argv.slice(2)
-const usage = '用法：lceda-turbo doctor [--json]'
+const usage = '用法：lceda-turbo doctor [--json]\n  lceda-turbo snapshot <工程.eprj3> <新快照目录> --closed'
 function summary(r) {
   if (!r) return '无法解析'
   return [r.status || '无状态码', r.tunnel && 'CONNECT=' + r.tunnel,
@@ -10,6 +11,14 @@ function summary(r) {
 }
 if (command === '--help' || args.includes('--help')) {
   console.log(usage)
+} else if (command === 'snapshot' && args.length === 3 && args[2] === '--closed' &&
+  !args[0].startsWith('-') && !args[1].startsWith('-')) {
+  try {
+    console.log(JSON.stringify(await createSnapshot(args[0], args[1])))
+  } catch (error) {
+    console.error('快照失败：' + error.message)
+    process.exitCode = 1
+  }
 } else if (command !== 'doctor' || args.some(a => a !== '--json')) {
   console.error(usage)
   process.exitCode = 2
