@@ -1,6 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { diagnose, rules, probe } from '../src/doctor.js'
+import { diagnose, rules, probe, doctor } from '../src/doctor.js'
+
+test('共享超时预算必须是定时器可接受的正整数', async () => {
+  for (const timeoutMs of [0, -1, 1.2, Infinity, 2147483647, '8000'])
+    await assert.rejects(doctor({ timeoutMs }), RangeError)
+})
 
 const ok = { status: 302, ms: 100 }
 const fail = { error: '超时', status: null }

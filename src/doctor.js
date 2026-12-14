@@ -46,10 +46,13 @@ export function rules(domains) {
   }
 }
 
-export async function doctor() {
+export const maxTimeout = 2147483647 - 150
+export async function doctor({ timeoutMs = 4250 } = {}) {
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > maxTimeout)
+    throw new RangeError('timeoutMs 必须是有效的正整数')
   const start = performance.now()
   const system = windowsProxy()
-  const remaining = () => Math.max(100, Math.floor(4250 - (performance.now() - start)))
+  const remaining = () => Math.max(1, Math.floor(timeoutMs - (performance.now() - start)))
   const results = await Promise.all(hosts.map(async host => {
     const path = route(host, process.env, system)
     const [direct, current] = await Promise.all([
@@ -60,7 +63,7 @@ export async function doctor() {
   }))
   const affected = results.filter(r => r.diagnosis.startsWith('疑似')).map(r => r.host)
   return {
-    elapsedMs: Math.round(performance.now() - start),
+    timeoutMs, elapsedMs: Math.round(performance.now() - start),
     system: { enabled: system.enabled, pac: system.pac, unavailable: Boolean(system.unavailable) },
     results, affected, rules: affected.length ? rules(affected) : null
   }
