@@ -1,9 +1,11 @@
 #!/usr/bin/env node
+import { createReadStream } from 'node:fs'
+import { planBatch } from './batch.js'
 import { doctor } from './doctor.js'
 import { createSnapshot } from './snapshot.js'
 
 const [command, ...args] = process.argv.slice(2)
-const usage = '用法：lceda-turbo doctor [--json]\n  lceda-turbo snapshot <工程.eprj3> <新快照目录> --closed'
+const usage = '用法：lceda-turbo doctor [--json]\n  lceda-turbo snapshot <工程.eprj3> <新快照目录> --closed\n  lceda-turbo batch-plan <清单.json>'
 function summary(r) {
   if (!r) return '无法解析'
   return [r.status || '无状态码', r.tunnel && 'CONNECT=' + r.tunnel,
@@ -11,6 +13,21 @@ function summary(r) {
 }
 if (command === '--help' || args.includes('--help')) {
   console.log(usage)
+} else if (command === 'batch-plan' && args.length === 1 && !args[0].startsWith('-')) {
+  try {
+    const pieces = []
+    let bytes = 0
+    for await (const chunk of createReadStream(args[0])) {
+      bytes += chunk.length
+      if (bytes > 256 * 1024) throw new Error('清单不得超过 256 KiB')
+      pieces.push(chunk)
+    }
+    const json = Buffer.concat(pieces).toString('utf8').replace(/^\uFEFF/, '')
+    console.log(JSON.stringify(planBatch(JSON.parse(json))))
+  } catch (error) {
+    console.error('清单校验失败：' + error.message)
+    process.exitCode = 1
+  }
 } else if (command === 'snapshot' && args.length === 3 && args[2] === '--closed' &&
   !args[0].startsWith('-') && !args[1].startsWith('-')) {
   try {

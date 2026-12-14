@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "operations": [
+    {
+      "op": "place",
+      "ref": "C1",
+      "part": "DEMO_CAP_100N",
+      "x": 12,
+      "y": 8
+    },
+    {
+      "op": "connect",
+      "ref": "C1",
+      "pin": "1",
+      "net": "VCC"
+    },
+    {
+      "op": "connect",
+      "ref": "C1",
+      "pin": "2",
+      "net": "GND"
+    },
+    {
+      "op": "set_property",
+      "ref": "C1",
+      "key": "Value",
+      "value": "100 nF"
+    }
+  ]
+}
