@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { cp, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
+import fs, { lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { circuitStatus, guardWrites } from './breaker.js'
@@ -89,7 +89,7 @@ export async function createSnapshot(path, options = {}) {
   const snapshotDir = join(root(options), snapshotId)
   await mkdir(root(options), { recursive: true })
   await mkdir(snapshotDir)
-  await cp(projectPath, join(snapshotDir, 'data'), { recursive: true })
+  await fs.cp(projectPath, join(snapshotDir, 'data'), { recursive: true })
   await check(projectPath, manifest)
   await writeFile(join(snapshotDir, 'manifest.json'), data, { flag: 'wx' })
   await verifySnapshot(snapshotDir)
@@ -142,34 +142,59 @@ export async function readSnapshot(snapshotId, options = {}) {
   return { dir, manifest, current }
 }
 
+async function syncDirectoryInPlace(sourceDir, targetDir) {
+  for (const name of await readdir(targetDir)) {
+    await rm(join(targetDir, name), { recursive: true, force: true })
+  }
+  for (const name of await readdir(sourceDir)) {
+    await fs.cp(join(sourceDir, name), join(targetDir, name), { recursive: true })
+  }
+}
+
 export async function rollbackSnapshot(snapshotId, options = {}) {
   const { dir, manifest, current } = await readSnapshot(snapshotId, options)
-  const { projectPath } = manifest
+  const { projectPath, type } = manifest
   return withProjectLock(projectPath, async () => {
     const before = { ...current, ...await inventory(projectPath, basename(projectPath)) }
     const stage = await mkdtemp(join(dirname(projectPath), '.turbo-restore-'))
     const next = join(stage, 'next'), previous = join(stage, 'previous')
+    let inplace = false
     try {
-      await cp(join(dir, 'data'), next, { recursive: true })
+      await fs.cp(join(dir, 'data'), next, { recursive: true })
       await check(next, manifest)
       await check(projectPath, before)
-      await rename(projectPath, previous)
+      try {
+        await fs.rename(projectPath, previous)
+      } catch (error) {
+        if (type !== 'directory' || !['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) throw error
+        // Windows 下客户端或终端常持有顶层目录监视句柄导致顶层 rename 报 EPERM，改走完整备份后的目录内原地恢复。
+        inplace = true
+        await fs.cp(projectPath, previous, { recursive: true })
+        await check(previous, before)
+      }
     } catch (error) {
-      await rm(stage, { recursive: true })
+      await rm(stage, { recursive: true, force: true })
       throw error
     }
     let installed = false
     try {
-      await rename(next, projectPath)
+      if (inplace) await syncDirectoryInPlace(next, projectPath)
+      else await fs.rename(next, projectPath)
       installed = true
       await check(projectPath, manifest)
       await check(previous, before)
     } catch (error) {
-      if (installed) await rename(projectPath, next)
-      await rename(previous, projectPath)
+      if (inplace) {
+        await check(previous, before)
+        await syncDirectoryInPlace(previous, projectPath)
+        await check(projectPath, before)
+      } else {
+        if (installed) await fs.rename(projectPath, next)
+        await fs.rename(previous, projectPath)
+      }
       throw error
     }
-    await rm(stage, { recursive: true })
+    await rm(stage, { recursive: true, force: true })
     return { snapshotId, projectPath, fileCount: manifest.files.length, verified: true }
   })
 }

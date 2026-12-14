@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, realpath, readFile, readdir, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import fs, { mkdir, realpath, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 import { projectInfo, createSnapshot, rollbackSnapshot, verifySnapshot } from '../src/snapshot.js'
 import { sample } from './sample.js'
 
@@ -92,4 +92,81 @@ test('目录优先同名入口，歧义拒绝，唯一异名入口按设计目�
   const same = join(dir, 'Custom.eprj3')
   await writeFile(same, '{}')
   assert.equal((await projectInfo(dir)).entryFile, await realpath(same))
+})
+
+async function busyDirectory(t, code) {
+  const { cwd, options } = await sample(t)
+  const root = join(await realpath(cwd), 'Board')
+  const original = {
+    'Board.eprj3': Buffer.from('{"format":"folder"}'),
+    'pcb/A.epcb2': Buffer.from([255, 0, 1]),
+    'sch/DC/P1.esch2': Buffer.from([0, 128, 13, 10]),
+    '说明.md': Buffer.from('原版')
+  }
+  for (const [name, bytes] of Object.entries(original)) {
+    await mkdir(dirname(join(root, name)), { recursive: true })
+    await writeFile(join(root, name), bytes)
+  }
+  const markers = ['lock', 'pending', 'circuit.json'].map(s => root + '.turbo.' + s)
+  for (const file of markers) await writeFile(file, 'state')
+  const { snapshotId, snapshotDir } = await createSnapshot(join(root, 'Board.eprj3'), options)
+  const manifest = await verifySnapshot(snapshotDir)
+  assert.deepEqual(manifest.files.map(f => f.path), Object.keys(original).sort())
+  for (const file of markers) await rm(file)
+
+  const changed = { ...original, 'Board.eprj3': Buffer.from('{}'),
+    'sch/DC/P1.esch2': Buffer.from([2, 255]), 'new.bin': Buffer.from([3]) }
+  delete changed['pcb/A.epcb2']
+  await rm(join(root, 'pcb/A.epcb2'))
+  for (const [name, bytes] of Object.entries(changed)) await writeFile(join(root, name), bytes)
+  async function compare(dir, expected) {
+    const names = (await readdir(dir, { recursive: true })).map(n => n.replaceAll('\\', '/'))
+    assert.deepEqual(names.sort(), ['pcb', 'sch', 'sch/DC', ...Object.keys(expected)].sort())
+    for (const [name, bytes] of Object.entries(expected))
+      assert.deepEqual(await readFile(join(dir, name)), bytes)
+  }
+  const rename = t.mock.method(fs, 'rename', async (from, to) => {
+    assert.equal(from, root)
+    assert.equal(basename(to), 'previous')
+    throw Object.assign(new Error(code), { code })
+  })
+  return { root, original, changed, compare, rename, rollback: () => rollbackSnapshot(snapshotId, options) }
+}
+
+for (const code of ['EPERM', 'EBUSY', 'EACCES']) {
+  test(code + ' 顶层目录占用，清单排除状态文件并原地恢复全部字节', async t => {
+    const { root, original, compare, rename, rollback } = await busyDirectory(t, code)
+    const result = await rollback()
+    assert.equal(rename.mock.callCount(), 1)
+    assert.equal(result.verified, true)
+    assert.equal(result.fileCount, Object.keys(original).length)
+    await compare(root, original)
+  })
+}
+
+test('原地安装中途失败，从 previous 还原回滚前的修改、删除和新增项', async t => {
+  const { root, changed, compare, rollback } = await busyDirectory(t, 'EPERM')
+  const copy = fs.cp
+  let installed = 0, restored = 0
+  const failure = new Error('模拟复制中断')
+  t.mock.method(fs, 'cp', async (from, to, options) => {
+    if (dirname(to) === root) {
+      if (basename(dirname(from)) === 'next' && ++installed === 2) {
+        await compare(join(dirname(dirname(from)), 'previous'), changed)
+        throw failure
+      }
+      if (basename(dirname(from)) === 'previous') restored++
+    }
+    await copy(from, to, options)
+  })
+  await assert.rejects(rollback(), error => error === failure)
+  assert.equal(installed, 2)
+  assert.ok(restored > 0)
+  await compare(root, changed)
+})
+
+test('非占用类 rename 错误不触发原地替换', async t => {
+  const { root, changed, compare, rollback } = await busyDirectory(t, 'EIO')
+  await assert.rejects(rollback(), { code: 'EIO' })
+  await compare(root, changed)
 })
