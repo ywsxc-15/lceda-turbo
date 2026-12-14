@@ -15,5 +15,6 @@ export async function sample(t) {
       { type: 'wire', line: [0, 0, 10, 0], net: 'GND' }
     ]
   }
-  return { cwd, projectPath, manifest, options: { snapshotRoot: join(cwd, 'snapshots') } }
+  return { cwd, projectPath, manifest, options: { snapshotRoot: join(cwd, 'snapshots'),
+    indexRoot: join(cwd, 'index'), sleep: () => {}, doctorFn: () => ({ results: [] }) } }
 }

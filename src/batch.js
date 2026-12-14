@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { realpath, rm, writeFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { createSnapshot, projectInfo, withProjectLock } from './snapshot.js'
+import { withRetryAndBreaker } from './breaker.js'
 
 export function object(properties, required = Object.keys(properties)) {
   return { type: 'object', properties, required, additionalProperties: false }
@@ -33,7 +34,7 @@ export function valid(schema, value) {
   return typeof value === schema.type && (!schema.pattern || new RegExp(schema.pattern).test(value))
 }
 
-function query(...args) {
+export function query(...args) {
   let output
   try {
     output = execFileSync(process.env.LCEDA_CLI || 'lceda-pro', args, {
@@ -50,7 +51,7 @@ function query(...args) {
   return result.value
 }
 
-async function sessionFor(projectPath, run) {
+export async function sessionFor(projectPath, run) {
   const status = await run('doctor')
   if (status.connected !== true || status.versionMatch !== true) throw new Error('请检查编辑器连接与版本')
   const matches = []
@@ -65,7 +66,8 @@ async function sessionFor(projectPath, run) {
 
 export async function preflightCheck(path, options = {}) {
   const { projectPath } = await projectInfo(path)
-  const sessionId = options.dryRun ? null : await sessionFor(projectPath, options.run ?? query)
+  const sessionId = options.dryRun ? null : await withRetryAndBreaker(
+    () => sessionFor(projectPath, options.run ?? query), { sleep: options.sleep })
   const snapshot = await createSnapshot(projectPath, options)
   return {
     projectPath, sessionId, connection: sessionId ? 'connected' : 'skipped', snapshot,
@@ -115,13 +117,26 @@ export async function batch_apply_module(manifest, options = {}) {
     if (options.dryRun) return report
     const pending = projectPath + '.turbo.pending'
     await writeFile(pending, checks.snapshot.snapshotId, { flag: 'wx' })
-    try {
-      const result = await (options.run ?? query)('invoke', '--code-file', file, '--session', checks.sessionId)
+    const run = options.run ?? query
+    const snapshotId = checks.snapshot.snapshotId
+    function confirm(result) {
+      if (result?.saved === false) throw Object.assign(new Error('确认保存失败'), { confirmedFailure: true })
       if (result?.saved !== true || result.count !== report.count) throw new Error('未收到完整保存确认')
-      await rm(pending)
-      return { ...report, saved: true }
-    } catch (error) {
-      throw new Error(error.message + '，结果待核实，禁止重放。快照 ' + checks.snapshot.snapshotId, { cause: error })
     }
+    await withRetryAndBreaker(async () => {
+      confirm(await run('invoke', '--code-file', file, '--session', checks.sessionId))
+    }, {
+      projectPath, snapshotId, sleep: options.sleep, doctorFn: options.doctorFn,
+      async verify() {
+        const id = await sessionFor(projectPath, run)
+        if (id !== checks.sessionId) throw Object.assign(new Error('会话已改变'), { confirmedFailure: true })
+        // 连接恢复不能证明本次模块已保存。只有绑定这次快照的回执才可解除待核实状态。
+        const receipt = await options.verifyFn?.({ projectPath, snapshotId, sessionId: id })
+        if (receipt?.snapshotId !== snapshotId) throw new Error('连接恢复，写入结果仍未知')
+        confirm(receipt)
+      }
+    })
+    await rm(pending)
+    return { ...report, saved: true }
   })
 }

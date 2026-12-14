@@ -3,8 +3,9 @@ import { createReadStream } from 'node:fs'
 import { cp, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+import { circuitStatus, guardWrites } from './breaker.js'
 
-const digest = data => createHash('sha256').update(data).digest('hex')
+export const digest = data => createHash('sha256').update(data).digest('hex')
 const root = options => resolve(options.snapshotRoot ?? '.turbo/snapshots')
 async function info(path) {
   try {
@@ -21,7 +22,7 @@ export async function projectInfo(path) {
   return { projectPath: await realpath(path), type: stat.isFile() ? 'file' : 'directory' }
 }
 
-async function inventory(path, name) {
+export async function inventory(path, name) {
   const files = [], directories = []
   async function visit(target, key) {
     const stat = await lstat(target)
@@ -46,7 +47,7 @@ async function check(path, manifest) {
     throw new Error('文件列表或 SHA-256 校验失败')
 }
 
-async function outside(project, dir) {
+export async function outside(project, dir) {
   let ancestor = dir
   while (!await info(ancestor)) {
     if (ancestor === dirname(ancestor)) throw new Error('快照路径不可用')
@@ -83,13 +84,15 @@ export async function verifySnapshot(snapshotDir) {
   return manifest
 }
 
-export async function withProjectLock(project, action) {
+export async function withProjectLock(project, action, resetId) {
   const lock = project + '.turbo.lock'
   const handle = await open(lock, 'wx')
   try {
-    if (await info(project + '.turbo.pending')) throw new Error('前次写入待核实，禁止重放或回滚')
+    if (resetId === undefined) await guardWrites(project)
+    if (resetId === undefined && await info(project + '.turbo.pending')) throw new Error('前次写入待核实，禁止重放或回滚')
     if (await info(project + '.lock') || ((await lstat(project)).isDirectory() && await info(join(project, '.lock'))))
       throw new Error('工程已锁定')
+    if (resetId !== undefined) await guardWrites(project, resetId)
     return await action()
   } finally {
     await handle.close()
@@ -97,7 +100,13 @@ export async function withProjectLock(project, action) {
   }
 }
 
-export async function rollbackSnapshot(snapshotId, options = {}) {
+export async function resetCircuit(path, confirmedSnapshotId) {
+  const { projectPath } = await projectInfo(path)
+  if (!confirmedSnapshotId) throw new Error('需要人工确认快照 ID')
+  return withProjectLock(projectPath, () => circuitStatus(projectPath), confirmedSnapshotId)
+}
+
+export async function readSnapshot(snapshotId, options = {}) {
   if (!/^[a-f0-9]{64}$/.test(snapshotId)) throw new Error('无效快照 ID')
   const dir = join(root(options), snapshotId)
   const manifest = await verifySnapshot(dir)
@@ -105,6 +114,12 @@ export async function rollbackSnapshot(snapshotId, options = {}) {
   const current = await projectInfo(projectPath)
   if (current.projectPath !== projectPath || current.type !== type) throw new Error('目标路径或形态已改变')
   await outside(projectPath, dir)
+  return { dir, manifest, current }
+}
+
+export async function rollbackSnapshot(snapshotId, options = {}) {
+  const { dir, manifest, current } = await readSnapshot(snapshotId, options)
+  const { projectPath } = manifest
   return withProjectLock(projectPath, async () => {
     const before = { ...current, ...await inventory(projectPath, basename(projectPath)) }
     const stage = await mkdtemp(join(dirname(projectPath), '.turbo-restore-'))

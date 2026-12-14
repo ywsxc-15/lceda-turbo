@@ -2,6 +2,7 @@ node_modules/
 *.eprj3
 *.eprj3.turbo.lock
 *.eprj3.turbo.pending
+*.eprj3.turbo.circuit.json
 .turbo-restore-*/
 *.epro
 *.log
