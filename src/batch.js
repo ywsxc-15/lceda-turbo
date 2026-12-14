@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { realpath, rm, writeFile } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { readFile, stat, realpath, rm, writeFile } from 'node:fs/promises'
+import { basename, isAbsolute, join } from 'node:path'
 import { createSnapshot, projectInfo, withProjectLock } from './snapshot.js'
 import { withRetryAndBreaker } from './breaker.js'
 
@@ -12,7 +12,8 @@ const number = { type: 'number' }
 export const manifestSchema = object({
   projectPath: nonempty, module: nonempty, pageUuid: nonempty,
   operations: { type: 'array', minItems: 1, items: { oneOf: [
-    object({ type: { const: 'place' }, libraryUuid: nonempty, uuid: nonempty, x: number, y: number }),
+    object({ type: { const: 'place' }, libraryUuid: nonempty, name: nonempty, uuid: nonempty,
+      designator: nonempty, x: number, y: number }, ['type', 'libraryUuid', 'name', 'x', 'y']),
     object({ type: { const: 'modify' }, primitiveId: nonempty, designator: nonempty }),
     object({ type: { const: 'wire' }, net: nonempty, line: {
       type: 'array', minItems: 4, maxItems: 4, items: number
@@ -51,13 +52,20 @@ export function query(...args) {
   return result.value
 }
 
-export async function sessionFor(projectPath, run) {
+export async function sessionFor(projectPath, run, { sessionId } = {}) {
+  const { rootPath, entryFile } = await projectInfo(projectPath)
   const status = await run('doctor')
   if (status.connected !== true || status.versionMatch !== true) throw new Error('请检查编辑器连接与版本')
   const matches = []
   for (const s of await run('session', 'list')) {
-    if (s.status === 'alive' && s.path && isAbsolute(s.path) && await realpath(s.path) === projectPath)
-      matches.push(s)
+    if (s.status !== 'alive' || (sessionId != null && String(s.sessionId) !== String(sessionId))) continue
+    if (!s.path) {
+      if (sessionId != null) matches.push(s)
+      continue
+    }
+    if (!isAbsolute(s.path)) continue
+    const path = await realpath(s.path).catch(() => null)
+    if (path === rootPath || path === entryFile) matches.push(s)
   }
   if (matches.length !== 1 || matches[0].sessionId == null || !String(matches[0].sessionId).trim())
     throw new Error('目标工程没有唯一匹配的活动会话')
@@ -67,7 +75,7 @@ export async function sessionFor(projectPath, run) {
 export async function preflightCheck(path, options = {}) {
   const { projectPath } = await projectInfo(path)
   const sessionId = options.dryRun ? null : await withRetryAndBreaker(
-    () => sessionFor(projectPath, options.run ?? query), { sleep: options.sleep })
+    () => sessionFor(projectPath, options.run ?? query, options), { sleep: options.sleep })
   const snapshot = await createSnapshot(projectPath, options)
   return {
     projectPath, sessionId, connection: sessionId ? 'connected' : 'skipped', snapshot,
@@ -76,38 +84,85 @@ export async function preflightCheck(path, options = {}) {
   }
 }
 
-// 仅将受控函数体和 JSON 数据写入 invoke 载荷。
-async function apply(eda, pageUuid, operations) {
-  async function checkPage() {
-    const page = await eda.dmt_SelectControl.getCurrentDocumentInfo()
-    if (page?.documentType !== 1 || page.uuid !== pageUuid) throw new Error('当前原理图页不匹配')
+// 显式 GUI 会话可能没有路径。优先比对本地工程 UUID，缺失时核对名称。
+export async function expectedProject(path, sessionId) {
+  if (sessionId == null) return null
+  const { entryFile } = await projectInfo(path)
+  const file = await stat(entryFile)
+  if (file.isFile() && file.size <= 2 * 1024 * 1024) {
+    const raw = await readFile(entryFile, 'utf8')
+    try {
+      const meta = JSON.parse(raw.trim())
+      if (meta?.uuid) return { uuid: meta.uuid }
+      if (meta?.friendlyName || meta?.name) return { name: meta.friendlyName || meta.name }
+    } catch { /* 非 JSON 入口按文件名核对 */ }
   }
-  for (const op of operations) {
-    await checkPage()
-    let result
-    if (op.type === 'place')
-      result = await eda.sch_PrimitiveComponent.create({ libraryUuid: op.libraryUuid, uuid: op.uuid }, op.x, op.y)
-    if (op.type === 'modify')
-      result = await eda.sch_PrimitiveComponent.modify(op.primitiveId, { designator: op.designator })
-    if (op.type === 'wire') result = await eda.sch_PrimitiveWire.create(op.line, op.net)
-    if (!result) throw new Error(op.type + ' 操作失败')
-  }
-  await checkPage()
-  if (await eda.sch_Document.save() !== true) throw new Error('保存失败')
-  if (eda.sch_Document.waitForAllDocsConsistent && !(await eda.sch_Document.waitForAllDocsConsistent()).ok)
-    throw new Error('等待文档一致性失败')
-  return { saved: true, count: operations.length }
+  return { name: basename(entryFile).replace(/\.eprj3$/i, '') }
 }
 
-export function compileModule(manifest) {
+// 仅将受控函数体和 JSON 数据写入 invoke 载荷。
+async function apply(eda, pageUuid, operations, expected) {
+  const proj = await eda.dmt_Project.getCurrentProjectInfo()
+  const projectId = proj?.uuid
+  const matchName = name => [proj?.name, proj?.friendlyName].includes(name) || Boolean(proj?.name?.endsWith('/' + name))
+  if (!projectId || (expected && (expected.uuid ? expected.uuid !== projectId : !matchName(expected.name))))
+    throw new Error('当前工程不匹配')
+  const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo()
+  const exact = pages?.filter(p => p.uuid === pageUuid)
+  const matches = exact?.length ? exact : pages?.filter(p => p.name === pageUuid)
+  const page = matches?.length === 1 && matches[0]
+  if (!page?.name || !page.parentSchematicUuid) throw new Error('原理图页不匹配')
+  const sch = await eda.dmt_Schematic.getSchematicInfo(page.parentSchematicUuid)
+  if (!sch?.name) throw new Error('缺少原理图名称')
+  const address = { projectId, schematicName: sch.name, pageName: page.name }
+  const components = eda.sch_SourcePrimitiveComponent
+  const reads = []
+  function checked(res, type) {
+    if (res?.ok !== true) throw new Error(res?.error?.code || type + ' 操作失败')
+    return res.value
+  }
+  for (const op of operations) {
+    if (op.type === 'place') {
+      const value = checked(await components.add({ ...address, libraryUuid: op.libraryUuid,
+        name: op.name, x: op.x, y: op.y, ...(op.designator ? { designator: op.designator } : {}) }), op.type)
+      const primitiveId = typeof value === 'string' ? value : value?.primitiveId
+      if (!primitiveId) throw new Error('缺少新增器件 primitiveId')
+      reads.push({ primitiveId, type: op.type })
+    } else if (op.type === 'modify') {
+      checked(await components.update({ ...address, primitiveId: op.primitiveId, designator: op.designator }), op.type)
+      reads.push(op)
+    } else {
+      checked(await eda.sch_SourcePrimitiveWire.add({ ...address, line: op.line, net: op.net }), op.type)
+    }
+  }
+  for (const { primitiveId, type } of reads) {
+    let res = await components.get({ ...address, primitiveId })
+    for (let retry = 0; res?.ok !== true && retry < 2; retry++) {
+      await new Promise(r => setTimeout(r, 400))
+      res = await components.get({ ...address, primitiveId })
+    }
+    checked(res, type)
+  }
+  if (eda.dmt_EditorControl?.openDocument) {
+    const tabId = await eda.dmt_EditorControl.openDocument(page.uuid)
+    if (eda.dmt_EditorControl.waitForDocumentReady &&
+        await eda.dmt_EditorControl.waitForDocumentReady(tabId || page.uuid, 15000) !== true)
+      throw new Error('图页未就绪')
+  }
+  if (await eda.sch_Document.save() !== true) throw new Error('保存失败')
+  return { saved: true, count: operations.length, ...address }
+}
+
+export function compileModule(manifest, expected = null) {
   if (!valid(manifestSchema, manifest)) throw new Error('模块清单格式错误')
   return 'return await (' + apply.toString() + ')(eda, ' + JSON.stringify(manifest.pageUuid) +
-    ', ' + JSON.stringify(manifest.operations) + ')'
+    ', ' + JSON.stringify(manifest.operations) + ', ' + JSON.stringify(expected) + ')'
 }
 
 export async function batch_apply_module(manifest, options = {}) {
-  const code = compileModule(manifest)
+  if (!valid(manifestSchema, manifest)) throw new Error('模块清单格式错误')
   const { projectPath } = await projectInfo(manifest.projectPath)
+  const code = compileModule(manifest, await expectedProject(projectPath, options.sessionId))
   return withProjectLock(projectPath, async () => {
     const checks = await preflightCheck(projectPath, options)
     const report = { ...checks, module: manifest.module, count: manifest.operations.length,
@@ -126,9 +181,9 @@ export async function batch_apply_module(manifest, options = {}) {
     await withRetryAndBreaker(async () => {
       confirm(await run('invoke', '--code-file', file, '--session', checks.sessionId))
     }, {
-      projectPath, snapshotId, sleep: options.sleep, doctorFn: options.doctorFn,
+      projectPath, snapshotId, snapshotDir: checks.snapshot.snapshotDir, sleep: options.sleep, doctorFn: options.doctorFn,
       async verify() {
-        const id = await sessionFor(projectPath, run)
+        const id = await sessionFor(projectPath, run, options)
         if (id !== checks.sessionId) throw Object.assign(new Error('会话已改变'), { confirmedFailure: true })
         // 连接恢复不能证明本次模块已保存。只有绑定这次快照的回执才可解除待核实状态。
         const receipt = await options.verifyFn?.({ projectPath, snapshotId, sessionId: id })
