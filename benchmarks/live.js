@@ -1,0 +1,237 @@
+// Optional, project-specific live benchmark. Never imported by the offline suite.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { cpSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { inventory, projectInfo } from '../src/snapshot.js'
+
+const { values } = parseArgs({ options: {
+  copy: { type: 'string' }, rounds: { type: 'string', default: '2' },
+  'load-ms': { type: 'string', default: '120000' }, help: { type: 'boolean' }
+} })
+const rounds = Number(values.rounds), loadMs = Number(values['load-ms'])
+if (values.help || !values.copy) {
+  console.log('node benchmarks/live.js --copy <授权隔离副本目录> [--rounds 2] [--load-ms 120000]，会在临时副本实写')
+  process.exit(values.help ? 0 : 2)
+}
+assert.ok(Number.isSafeInteger(rounds) && rounds > 0)
+assert.ok(Number.isSafeInteger(loadMs) && loadMs > 0 && loadMs <= 600000)
+const { rootPath: source, entryFile, type } = await projectInfo(values.copy)
+assert.ok(type === 'directory' && lstatSync(values.copy).isDirectory())
+assert.equal(basename(entryFile), '16P1D_EDA_complete.eprj3')
+await inventory(source) // 拒绝链接、特殊文件
+const root = mkdtempSync(join(tmpdir(), 'turbo-live-'))
+const dcPageUuid = 'b9eecdcb19544ecd910a96f981402e4d'
+const cli = process.env.LCEDA_CLI || 'lceda-pro'
+const turboCli = resolve(import.meta.dirname, '../src/cli.js')
+const counterUrl = new URL('./count-live.mjs', import.meta.url).href
+const settings = { encoding: 'utf8', windowsHide: true, maxBuffer: 8 * 1024 * 1024, timeout: 180000 }
+
+function run(...args) {
+  const output = execFileSync(cli, args, { ...settings, timeout: loadMs + 60000 })
+  const result = JSON.parse(output)
+  if (result.ok !== true) throw new Error(result.error?.message ?? 'CLI failed')
+  return result
+}
+
+const readyCode = `
+const dcPageUuid = '${dcPageUuid}'
+const deadline = Date.now() + ${loadMs}
+while (Date.now() < deadline) {
+  const p = await eda.dmt_Project.getCurrentProjectInfo();
+  if (p?.uuid) {
+    if (eda.dmt_Project.waitForReady) await eda.dmt_Project.waitForReady(p.uuid, 15000);
+    const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
+    if (Array.isArray(pages) && pages.length === 3 && pages.some(page => page.uuid === dcPageUuid && page.name === "DC")) {
+      const t = await eda.dmt_EditorControl.openDocument('${dcPageUuid}');
+      if (await eda.dmt_EditorControl.waitForDocumentReady(t || dcPageUuid, 20000) !== true) continue;
+      const parts = await eda.sch_PrimitiveComponent.getAll('part', false);
+      if (parts.some(c => /^C90[1-6]$/.test(c.getState_Designator()))) throw new Error('位号已存在')
+      if (parts.length >= 6) {
+        const targets = parts.slice(0, 6).map(c => ({
+          primitiveId: c.getState_PrimitiveId(),
+          oldDes: c.getState_Designator(),
+          x: c.getState_X(),
+          y: c.getState_Y()
+        }));
+        return { uuid: p.uuid, pages: pages.length, targets };
+      }
+    }
+  }
+  await new Promise(r => setTimeout(r, 500));
+}
+throw new Error('Project load timeout');
+  `
+const dumpCode = `
+  const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
+  const out = [];
+  for (const p of pages) {
+    const t = await eda.dmt_EditorControl.openDocument(p.uuid);
+    await eda.dmt_EditorControl.waitForDocumentReady(t || p.uuid, 15000);
+    const comps = (await eda.sch_PrimitiveComponent.getAll('part', false)).map(c => ({
+      primitiveId: c.getState_PrimitiveId(), designator: c.getState_Designator(),
+      x: c.getState_X(), y: c.getState_Y(), footprint: c.getState_Footprint(),
+      value: c.getState_OtherProperty()?.Value ?? c.getState_Name(), net: c.getState_Net()
+    }));
+    const wires = (await eda.sch_PrimitiveWire.getAll()).map(w => ({
+      primitiveId: w.getState_PrimitiveId(), net: w.getState_Net(), line: w.getState_Line()
+    }));
+    out.push({ pageUuid: p.uuid, name: p.name, components: comps, wires });
+  }
+  return { pages: out };
+`
+function operationCode(op) {
+  return `
+    const proj = await eda.dmt_Project.getCurrentProjectInfo();
+    const address = { projectId: proj.uuid, schematicName: 'ESP_MCB_SCH', pageName: 'DC' };
+    const op = ${JSON.stringify(op)};
+    let res;
+    if (op.type === 'modify') res = await eda.sch_SourcePrimitiveComponent.update({ ...address, primitiveId: op.primitiveId, designator: op.designator });
+    else res = await eda.sch_SourcePrimitiveWire.add({ ...address, line: op.line, net: op.net });
+    if (!res?.ok) throw new Error('op failed: ' + JSON.stringify(res?.error));
+    const t = await eda.dmt_EditorControl.openDocument('${dcPageUuid}');
+    await eda.dmt_EditorControl.waitForDocumentReady(t || '${dcPageUuid}', 15000);
+    if (await eda.sch_Document.save() !== true) throw new Error('保存失败');
+    return res;
+  `
+}
+
+function make9Ops(targets) {
+  const ops = targets.map((t, idx) => ({
+    type: 'modify',
+    primitiveId: t.primitiveId,
+    designator: `C90${idx + 1}`
+  }))
+  ops.push({ type: 'wire', net: 'TP_RAIL_1', line: [1020, 650, 1080, 650] })
+  ops.push({ type: 'wire', net: 'TP_RAIL_2', line: [1020, 600, 1080, 600] })
+  ops.push({ type: 'wire', net: 'TP_RAIL_3', line: [1020, 550, 1080, 550] })
+  return ops // 9 deterministic Source operations (6 modify + 3 wire)
+}
+
+function baseline({ invoke, ops }) {
+  let bytes = 0, lcedaSubprocessCalls = 0
+  function record(result) {
+    lcedaSubprocessCalls++
+    bytes += Buffer.byteLength(JSON.stringify(result))
+    return result
+  }
+  const start = performance.now()
+  assert.equal(record(run('doctor')).value.connected, true)
+  record(run('session', 'list'))
+  record(invoke(dumpCode))
+  for (const op of ops) record(invoke(operationCode(op)))
+  record(invoke(dumpCode))
+  const final = record(invoke(dumpCode))
+  const elapsedMs = Math.round(performance.now() - start)
+  const components = final.pages.find(p => p.pageUuid === dcPageUuid).components
+  return { elapsedMs, agentToolCalls: null, lcedaSubprocessCalls, bytes,
+    verifiedCount: verify(ops, components) }
+}
+
+function verify(ops, components) {
+  const expected = ops.filter(op => op.type === 'modify').map(op => op.designator)
+  const found = components.map(c => c.designator).filter(d => expected.includes(d))
+  assert.deepEqual(found.sort(), expected.sort())
+  return found.length
+}
+
+function turbo({ cwd, project, ops, sid }) {
+  const manifest = join(cwd, 'mod9.json')
+  writeFileSync(manifest, JSON.stringify({ projectPath: project, module: 'DC模块9项批量改版',
+    pageUuid: dcPageUuid, operations: ops }))
+  let agentToolCalls = 0, bytes = 0
+  const countFile = join(cwd, 'calls')
+  function command(...args) {
+    const out = execFileSync(process.execPath, ['--import', counterUrl, turboCli, ...args, '--json'],
+      { ...settings, cwd, env: { ...process.env, TURBO_LIVE_COUNT: countFile } })
+    agentToolCalls++
+    bytes += Buffer.byteLength(out)
+    return JSON.parse(out)
+  }
+  const start = performance.now()
+  const batch = command('batch', manifest, '--session', sid)
+  assert.equal(batch.saved, true)
+  const liveStart = performance.now()
+  const query = command('query-designators', project, 'C901,C902,C903,C904,C905,C906',
+    '--page', dcPageUuid, '--live', '--session', sid)
+  const liveQueryMs = Math.round(performance.now() - liveStart)
+  command('query-region', project, '1000,520,1100,680', '--page', dcPageUuid)
+  command('diff', batch.snapshot.snapshotId)
+  const elapsedMs = Math.round(performance.now() - start)
+  return { elapsedMs, agentToolCalls, lcedaSubprocessCalls: readFileSync(countFile).length,
+    bytes, liveQueryMs, verifiedCount: verify(ops, query.components) }
+}
+
+const sessions = () => run('session', 'list').value
+const id = s => String(s.sessionId)
+function matches(s, project, entry) {
+  if (!s.path || s.status !== 'alive') return false
+  let target
+  try { target = realpathSync(s.path) } catch { return false }
+  return target === realpathSync(project) || target === realpathSync(entry)
+}
+
+async function closeSession(sid) {
+  run('session', 'close', '--session', sid, '--destroy')
+  for (let i = 0; i < 15; i++) {
+    await sleep(1000)
+    if (!sessions().some(s => id(s) === sid && s.status === 'alive')) return
+  }
+  throw new Error('测试会话未退出，请关闭对应测试窗口并等待进程退出')
+}
+
+async function measure(method, targets) {
+  const cwd = mkdtempSync(join(root, method.name + '-'))
+  const project = join(cwd, '16P1D_EDA_complete')
+  const entry = join(project, basename(entryFile))
+  cpSync(source, project, { recursive: true, filter(path) {
+    const stat = lstatSync(path)
+    assert.ok(stat.isDirectory() || stat.isFile())
+    return true
+  } })
+  const prior = new Set(sessions().map(id))
+  let sid
+  try {
+    const opened = run('open', '--path', entry).value
+    assert.ok(opened.sessionId != null && !prior.has(id(opened)), '拒绝复用已有会话')
+    const session = sessions().find(s => id(s) === id(opened))
+    assert.ok(session && matches(session, project, entry), '无法确认临时工程路径')
+    sid = id(session)
+    function invoke(code) {
+      const file = join(cwd, 'invoke.js')
+      writeFileSync(file, code)
+      return run('invoke', '--ext-uuid', 'eda', '--code-file', file, '--session', sid).value
+    }
+    const info = invoke(readyCode)
+    if (targets.length) assert.deepEqual(info.targets, targets)
+    else targets.push(...info.targets)
+    return method({ cwd, project, sid, invoke, ops: make9Ops(targets) })
+  } finally {
+    // open 超时也可能已创建窗口。仅清理本次新增且路径精确匹配的会话。
+    const owned = sid ? [sid] : sessions().filter(s => !prior.has(id(s)) && matches(s, project, entry)).map(id)
+    for (const sessionId of owned) await closeSession(sessionId)
+  }
+}
+
+const report = { environment: 'live-eda', node: process.version, platform: process.platform,
+  plannedRounds: rounds, loadMs, runs: [] }
+try {
+  const targets = []
+  for (let i = 0; i < rounds; i++) {
+    const pair = { round: i + 1 }
+    for (const method of i % 2 ? [turbo, baseline] : [baseline, turbo])
+      pair[method.name] = await measure(method, targets)
+    report.runs.push(pair)
+    console.error('完成轮次', i + 1, '/', rounds)
+  }
+  rmSync(root, { recursive: true, maxRetries: 5, retryDelay: 500 })
+} catch (error) {
+  report.failed = true
+  console.error('检查测试窗口、进程与临时目录', root, error.message)
+  process.exitCode = 1
+} finally {
+  console.log(JSON.stringify(report, null, 2))
+}
