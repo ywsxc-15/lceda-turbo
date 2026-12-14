@@ -41,4 +41,13 @@ test('CLI 快照、回滚和 batch 预演使用同一工作目录', async t => {
   assert.equal(await readFile(projectPath, 'utf8'), 'abc')
   await writeFile(join(cwd, 'module.json'), JSON.stringify(manifest))
   assert.equal(run('batch', 'module.json', '--dry-run').count, 3)
+  await writeFile(projectPath, JSON.stringify({ pageUuid: 'A', components: [
+    { primitiveId: 'id', designator: 'C1', x: 0, y: 0 }
+  ] }))
+  assert.equal(run('query-designators', projectPath, 'C1,C2').components[0].designator, 'C1')
+  assert.equal(run('query-region', projectPath, '-1,-1,1,1', '--page', 'B').components.length, 0)
+  assert.equal(run('diff', snapshotId).files.modified.length, 1)
+  assert.equal(run('circuit-status', projectPath).state, 'CLOSED')
+  for (const args of [['query-region', '2,0,1,2'], ['query-designators', 'C1,'], ['circuit-reset']])
+    assert.equal(spawnSync(process.execPath, [cli, args[0], projectPath, ...args.slice(1)], { cwd }).status, 2)
 })

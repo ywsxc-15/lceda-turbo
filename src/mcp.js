@@ -2,6 +2,14 @@ import { createInterface } from 'node:readline'
 import { doctor, maxTimeout } from './doctor.js'
 import { createSnapshot, rollbackSnapshot } from './snapshot.js'
 import { batch_apply_module, manifestSchema, nonempty, object, valid } from './batch.js'
+import { diff_since_snapshot, query_designators, query_region } from './index.js'
+
+const snapshot = object({ snapshotId: { type: 'string', pattern: '^[a-f0-9]{64}$' } })
+const live = { type: 'boolean', default: false }
+const number = { type: 'number' }
+const region = object({ minX: number, minY: number, maxX: number, maxY: number, pageUuid: nonempty },
+  ['minX', 'minY', 'maxX', 'maxY'])
+const annotations = { readOnlyHint: true }
 
 const tools = [
   {
@@ -16,13 +24,29 @@ const tools = [
   },
   {
     name: 'lceda_rollback', description: '覆盖恢复本地工程，需先关闭工程并确认写入已停止',
-    inputSchema: object({ snapshotId: { type: 'string', pattern: '^[a-f0-9]{64}$' } }),
+    inputSchema: snapshot,
     call: args => rollbackSnapshot(args.snapshotId)
   },
   {
     name: 'lceda_batch_apply_module', description: '批量编辑当前原理图页。默认预演，明确传 dryRun=false 才写入',
     inputSchema: object({ manifest: manifestSchema, dryRun: { type: 'boolean', default: true } }, ['manifest']),
     call: args => batch_apply_module(args.manifest, { dryRun: args.dryRun ?? true })
+  },
+  {
+    name: 'lceda_query_designators', description: '按位号查询器件与网络，live 刷新活动页', annotations,
+    inputSchema: object({ projectPath: nonempty, designators: { type: 'array', minItems: 1, items: nonempty }, live },
+      ['projectPath', 'designators']),
+    call: args => query_designators(args.projectPath, args.designators, { live: args.live })
+  },
+  {
+    name: 'lceda_query_region', description: '查询矩形内器件与相交导线，live 刷新活动页', annotations,
+    inputSchema: object({ projectPath: nonempty, region, live }, ['projectPath', 'region']),
+    call: args => query_region(args.projectPath, args.region, { live: args.live })
+  },
+  {
+    name: 'lceda_diff_since_snapshot', description: '比较快照与本地工程的文件哈希和可解析图元', annotations,
+    inputSchema: snapshot,
+    call: args => diff_since_snapshot(args.snapshotId)
   }
 ]
 
@@ -32,7 +56,7 @@ const failure = (code, message) => ({ error: { code, message } })
 async function dispatch(method, params) {
   if (method === 'initialize') return { result: {
     protocolVersion: versions.includes(params.protocolVersion) ? params.protocolVersion : versions[0],
-    capabilities: { tools: {} }, serverInfo: { name: 'lceda-turbo', version: '0.0.0' }
+    capabilities: { tools: {} }, serverInfo: { name: 'lceda-turbo', version: '0.1.0' }
   } }
   if (method === 'ping') return { result: {} }
   if (method === 'tools/list') return { result: { tools: tools.map(({ call, ...schema }) => schema) } }
@@ -44,7 +68,8 @@ async function dispatch(method, params) {
     const text = JSON.stringify(await tool.call(args))
     return { result: { content: [{ type: 'text', text }] } }
   } catch (error) {
-    return { result: { isError: true, content: [{ type: 'text', text: error.message }] } }
+    const text = error.report ? JSON.stringify({ code: error.code, ...error.report }) : error.message
+    return { result: { isError: true, content: [{ type: 'text', text }] } }
   }
 }
 

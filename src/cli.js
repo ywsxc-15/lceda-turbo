@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import { readFile } from 'node:fs/promises'
 import { doctor, maxTimeout } from './doctor.js'
-import { createSnapshot, rollbackSnapshot } from './snapshot.js'
+import { createSnapshot, projectInfo, resetCircuit, rollbackSnapshot } from './snapshot.js'
+import { circuitStatus } from './breaker.js'
+import { diff_since_snapshot, query_designators, query_region } from './index.js'
 import { batch_apply_module } from './batch.js'
 import { serve } from './mcp.js'
 
@@ -10,6 +12,11 @@ const usage = `用法：lceda-turbo doctor [--timeout <ms>] [--json]
       lceda-turbo snapshot <projectPath> [--json]
       lceda-turbo rollback <snapshotId> [--json]
       lceda-turbo batch <manifest.json> [--dry-run] [--json]
+      lceda-turbo query-designators <projectPath> <C1,C2> [--live] [--json]
+      lceda-turbo query-region <projectPath> <minX,minY,maxX,maxY> [--page <uuid>] [--live] [--json]
+      lceda-turbo diff <snapshotId> [--json]
+      lceda-turbo circuit-status <projectPath> [--json]
+      lceda-turbo circuit-reset <projectPath> --confirm <snapshotId> [--json]
       lceda-turbo mcp`
 
 function summary(r) {
@@ -63,9 +70,31 @@ async function main() {
     return
   }
   const dryRun = command === 'batch' && flag('--dry-run')
-  if (args.length !== 1 || args[0].startsWith('--')) return invalid()
+  if (!args.length || args[0].startsWith('--')) return invalid()
   let result
-  if (command === 'snapshot') result = await createSnapshot(args[0])
+  if (command === 'query-designators' || command === 'query-region') {
+    const live = flag('--live')
+    const [path, csv, page, pageUuid] = args
+    const values = csv?.split(',').map(v => v.trim())
+    if (!values?.every(Boolean) || csv.startsWith('--')) return invalid()
+    if (command === 'query-designators') {
+      if (args.length !== 2) return invalid()
+      result = await query_designators(path, values, { live })
+    } else {
+      if (args.length !== 2 && !(args.length === 4 && page === '--page' && pageUuid.trim() && !pageUuid.startsWith('--')))
+        return invalid()
+      const coords = values.map(Number)
+      const [minX, minY, maxX, maxY] = coords
+      if (coords.length !== 4 || !coords.every(Number.isFinite) || minX > maxX || minY > maxY) return invalid()
+      result = await query_region(path, { minX, minY, maxX, maxY, pageUuid }, { live })
+    }
+  } else if (command === 'circuit-reset') {
+    if (args.length !== 3 || args[1] !== '--confirm' || !/^[a-f0-9]{64}$/.test(args[2])) return invalid()
+    result = await resetCircuit(args[0], args[2])
+  } else if (args.length !== 1) return invalid()
+  else if (command === 'circuit-status') result = await circuitStatus((await projectInfo(args[0])).projectPath)
+  else if (command === 'diff') result = await diff_since_snapshot(args[0])
+  else if (command === 'snapshot') result = await createSnapshot(args[0])
   else if (command === 'rollback') result = await rollbackSnapshot(args[0])
   else if (command === 'batch') result = await batch_apply_module(JSON.parse(await readFile(args[0], 'utf8')), { dryRun })
   else return invalid()
@@ -75,6 +104,6 @@ async function main() {
 try {
   await main()
 } catch (error) {
-  console.error(error.message)
+  console.error(error.report ? JSON.stringify({ code: error.code, ...error.report }) : error.message)
   process.exitCode = 1
 }
