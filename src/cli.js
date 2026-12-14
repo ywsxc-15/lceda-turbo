@@ -11,9 +11,9 @@ const [command, ...args] = process.argv.slice(2)
 const usage = `用法：lceda-turbo doctor [--timeout <ms>] [--json]
       lceda-turbo snapshot <projectPath> [--json]
       lceda-turbo rollback <snapshotId> [--json]
-      lceda-turbo batch <manifest.json> [--dry-run] [--json]
-      lceda-turbo query-designators <projectPath> <C1,C2> [--live] [--json]
-      lceda-turbo query-region <projectPath> <minX,minY,maxX,maxY> [--page <uuid>] [--live] [--json]
+      lceda-turbo batch <manifest.json> [--dry-run] [--session <id>] [--json]
+      lceda-turbo query-designators <projectPath> <C1,C2> [--page <uuid>] [--live] [--session <id>] [--json]
+      lceda-turbo query-region <projectPath> <minX,minY,maxX,maxY> [--page <uuid>] [--live] [--session <id>] [--json]
       lceda-turbo diff <snapshotId> [--json]
       lceda-turbo circuit-status <projectPath> [--json]
       lceda-turbo circuit-reset <projectPath> --confirm <snapshotId> [--json]
@@ -69,6 +69,13 @@ async function main() {
     if (report.results.some(r => !['正常','当前已直连'].includes(r.diagnosis))) process.exitCode = 1
     return
   }
+  let sessionId
+  const pos = args.indexOf('--session')
+  if (pos >= 0 && ['batch', 'query-region', 'query-designators'].includes(command)) {
+    sessionId = args[pos + 1]
+    if (!sessionId?.trim() || sessionId.startsWith('--')) return invalid()
+    args.splice(pos, 2)
+  }
   const dryRun = command === 'batch' && flag('--dry-run')
   if (!args.length || args[0].startsWith('--')) return invalid()
   let result
@@ -77,16 +84,15 @@ async function main() {
     const [path, csv, page, pageUuid] = args
     const values = csv?.split(',').map(v => v.trim())
     if (!values?.every(Boolean) || csv.startsWith('--')) return invalid()
+    if (args.length !== 2 && !(args.length === 4 && page === '--page' && pageUuid.trim() && !pageUuid.startsWith('--')))
+      return invalid()
     if (command === 'query-designators') {
-      if (args.length !== 2) return invalid()
-      result = await query_designators(path, values, { live })
+      result = await query_designators(path, values, { live, sessionId, targetPageUuid: pageUuid })
     } else {
-      if (args.length !== 2 && !(args.length === 4 && page === '--page' && pageUuid.trim() && !pageUuid.startsWith('--')))
-        return invalid()
       const coords = values.map(Number)
       const [minX, minY, maxX, maxY] = coords
       if (coords.length !== 4 || !coords.every(Number.isFinite) || minX > maxX || minY > maxY) return invalid()
-      result = await query_region(path, { minX, minY, maxX, maxY, pageUuid }, { live })
+      result = await query_region(path, { minX, minY, maxX, maxY, pageUuid }, { live, sessionId })
     }
   } else if (command === 'circuit-reset') {
     if (args.length !== 3 || args[1] !== '--confirm' || !/^[a-f0-9]{64}$/.test(args[2])) return invalid()
@@ -96,7 +102,7 @@ async function main() {
   else if (command === 'diff') result = await diff_since_snapshot(args[0])
   else if (command === 'snapshot') result = await createSnapshot(args[0])
   else if (command === 'rollback') result = await rollbackSnapshot(args[0])
-  else if (command === 'batch') result = await batch_apply_module(JSON.parse(await readFile(args[0], 'utf8')), { dryRun })
+  else if (command === 'batch') result = await batch_apply_module(JSON.parse(await readFile(args[0], 'utf8')), { dryRun, sessionId })
   else return invalid()
   console.log(JSON.stringify(result, null, json ? 0 : 2))
 }

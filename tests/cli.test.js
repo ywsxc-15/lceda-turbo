@@ -20,7 +20,7 @@ test('拒绝缺值、非正整数和重复的超时参数', () => {
 test('缺少 curl 时仅文本报告末尾给出双路径复测提示', () => {
   const env = { PATH: '', HTTPS_PROXY: 'http://127.0.0.1:1' }
   const run = (...args) => spawnSync(process.execPath, [cli, 'doctor', ...args], { env, encoding: 'utf8' })
-  assert.equal(JSON.parse(run('--json').stdout).timeoutMs, 4250)
+  assert.equal(JSON.parse(run('--json').stdout).timeoutMs, 3600)
   const result = run('--json', '--timeout', '8000')
   assert.equal(result.status, 1)
   assert.equal(JSON.parse(result.stdout).timeoutMs, 8000)

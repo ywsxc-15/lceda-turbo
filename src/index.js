@@ -2,7 +2,7 @@ import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/
 import { randomUUID } from 'node:crypto'
 import { basename, join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { query, sessionFor } from './batch.js'
+import { expectedProject, query, sessionFor } from './batch.js'
 import { withRetryAndBreaker } from './breaker.js'
 import { digest, inventory, outside, projectInfo, readSnapshot } from './snapshot.js'
 
@@ -44,12 +44,25 @@ export function buildIndex(projectPath, data, rawBytes = bytes(data)) {
 }
 
 // 只在编辑器内执行。仅返回活动原理图页的必要字段。
-async function extract(eda) {
+async function extract(eda, targetPageUuid, expected) {
+  if (expected) {
+    const proj = await eda.dmt_Project.getCurrentProjectInfo()
+    const matchName = name => [proj?.name, proj?.friendlyName].includes(name) || Boolean(proj?.name?.endsWith('/' + name))
+    if (!proj?.uuid || (expected.uuid ? expected.uuid !== proj.uuid : !matchName(expected.name)))
+      throw new Error('当前工程不匹配')
+  }
+  if (targetPageUuid && eda.dmt_EditorControl?.openDocument) {
+    const control = eda.dmt_EditorControl
+    const tabId = await control.openDocument(targetPageUuid)
+    const ready = await control.waitForDocumentReady(tabId || targetPageUuid, 15000)
+    if (ready !== true) throw new Error('图页未就绪')
+  }
   const page = await eda.dmt_SelectControl.getCurrentDocumentInfo()
-  if (page?.documentType !== 1 || !page.uuid) throw new Error('请激活原理图页')
-  const components = (await eda.sch_PrimitiveComponent.getAll(undefined, false)).map(c => ({
+  if (page?.documentType !== 1 || !page.uuid || (targetPageUuid && page.uuid !== targetPageUuid)) throw new Error('请激活原理图页')
+  const footprint = fp => fp && typeof fp === 'object' ? fp.name ?? fp.uuid ?? null : fp ?? null
+  const components = (await eda.sch_PrimitiveComponent.getAll('part', false)).map(c => ({
     primitiveId: c.getState_PrimitiveId(), designator: c.getState_Designator(),
-    x: c.getState_X(), y: c.getState_Y(), footprint: c.getState_Footprint(),
+    x: c.getState_X(), y: c.getState_Y(), footprint: footprint(c.getState_Footprint()),
     value: c.getState_OtherProperty()?.Value ?? c.getState_Name(),
     nets: [c.getState_Net()].filter(Boolean)
   }))
@@ -61,12 +74,14 @@ async function extract(eda) {
   return { pageUuid: page.uuid, components, wires }
 }
 
-async function live(projectPath, root, { run = query, sleep }) {
+async function live(projectPath, root, options) {
+  const { run = query, sleep, sessionId, targetPageUuid } = options
+  const params = JSON.stringify([targetPageUuid, await expectedProject(projectPath, sessionId)])
   const file = join(root, randomUUID() + '.js')
-  await writeFile(file, 'return await (' + extract.toString() + ')(eda)', { flag: 'wx' })
+  await writeFile(file, 'return await (' + extract.toString() + ')(eda, ...' + params + ')', { flag: 'wx' })
   try {
     return await withRetryAndBreaker(async () => {
-      const session = await sessionFor(projectPath, run)
+      const session = await sessionFor(projectPath, run, options)
       const result = await run('invoke', '--code-file', file, '--session', session)
       if (!Array.isArray(result?.components) || !Array.isArray(result.wires)) throw new Error('未收到完整图元摘要')
       return result
@@ -90,10 +105,11 @@ async function sources(path) {
   return { files, stamp: digest(JSON.stringify(files)), size: files.reduce((n, f) => n + f[1], 0) }
 }
 
-async function local(projectPath, source) {
+async function local(projectPath, source, singleFile = false) {
   const pages = [], components = [], wires = []
   let found = false
-  for (const [file] of source.files) {
+  for (const [file, size] of source.files) {
+    if (size > 2 * 1024 * 1024 || !/\.(json|eprj3)$/i.test(singleFile ? projectPath : file)) continue
     let data
     try {
       data = JSON.parse((await readFile(file, 'utf8')).replace(/^\uFEFF/, ''))
@@ -124,7 +140,7 @@ export async function getIndex(path, options = {}) {
   async function cached(name) {
     try {
       const cache = JSON.parse(await readFile(name, 'utf8'))
-      if (cache.stamp === source.stamp && cache.projectPath === projectPath) return cache
+      if (cache.source !== 'data' && cache.stamp === source.stamp && cache.projectPath === projectPath) return cache
     } catch (error) {
       if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error
     }
@@ -136,7 +152,7 @@ export async function getIndex(path, options = {}) {
   const index = data ? buildIndex(projectPath, data) : cache ?? await local(projectPath, source)
   if ((await sources(projectPath)).stamp !== source.stamp) throw new Error('索引期间工程已变化')
   if (!cache) {
-    const target = options.live ? liveFile : file
+    const target = options.live ? liveFile : data ? key + '.data.json' : file
     const tmp = target + '.' + randomUUID()
     if (index) {
       index.stamp = source.stamp
@@ -193,7 +209,7 @@ export async function query_region(path, region, options) {
   const { minX, minY, maxX, maxY, pageUuid } = region
   if (![minX, minY, maxX, maxY].every(Number.isFinite) || minX > maxX || minY > maxY)
     throw new Error('区域坐标无效')
-  const index = await getIndex(path, options)
+  const index = await getIndex(path, { ...options, targetPageUuid: options?.targetPageUuid ?? pageUuid })
   const match = item => pageUuid === undefined || item.pageUuid === pageUuid
   return measure(index.rawBytes, { source: index.source, updatedAt: index.updatedAt,
     components: index.components.filter(c => match(c) && c.x >= minX && c.x <= maxX && c.y >= minY && c.y <= maxY),
@@ -219,7 +235,7 @@ export async function diff_since_snapshot(snapshotId, options = {}) {
   const { files } = await inventory(projectPath, basename(projectPath))
   const payload = { snapshotId, files: changes(manifest.files, files, f => f.path), structured: null }
   try {
-    const a = await local(projectPath, previous), b = await local(projectPath, source)
+    const a = await local(projectPath, previous, manifest.type === 'file'), b = await local(projectPath, source)
     if (a && b) payload.structured = {
       components: changes(a.components, b.components), wires: changes(a.wires, b.wires)
     }

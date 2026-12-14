@@ -14,11 +14,11 @@ const annotations = { readOnlyHint: true }
 const tools = [
   {
     name: 'lceda_doctor', description: '诊断五个域名的代理路径与直连状态',
-    inputSchema: object({ timeoutMs: { type: 'integer', minimum: 1, maximum: maxTimeout, default: 4250 } }, []),
+    inputSchema: object({ timeoutMs: { type: 'integer', minimum: 1, maximum: maxTimeout, default: 3600 } }, []),
     call: doctor
   },
   {
-    name: 'lceda_snapshot', description: '为本地 .eprj3 文件或目录创建并校验快照',
+    name: 'lceda_snapshot', description: '为本地工程根目录或独立 .eprj3 创建并校验快照',
     inputSchema: object({ projectPath: nonempty }),
     call: args => createSnapshot(args.projectPath)
   },
@@ -28,20 +28,20 @@ const tools = [
     call: args => rollbackSnapshot(args.snapshotId)
   },
   {
-    name: 'lceda_batch_apply_module', description: '批量编辑当前原理图页。默认预演，明确传 dryRun=false 才写入',
-    inputSchema: object({ manifest: manifestSchema, dryRun: { type: 'boolean', default: true } }, ['manifest']),
-    call: args => batch_apply_module(args.manifest, { dryRun: args.dryRun ?? true })
+    name: 'lceda_batch_apply_module', description: '批量编辑指定原理图页。默认预演，明确传 dryRun=false 才写入',
+    inputSchema: object({ manifest: manifestSchema, sessionId: nonempty, dryRun: { type: 'boolean', default: true } }, ['manifest']),
+    call: args => batch_apply_module(args.manifest, { sessionId: args.sessionId, dryRun: args.dryRun ?? true })
   },
   {
     name: 'lceda_query_designators', description: '按位号查询器件与网络，live 刷新活动页', annotations,
-    inputSchema: object({ projectPath: nonempty, designators: { type: 'array', minItems: 1, items: nonempty }, live },
+    inputSchema: object({ projectPath: nonempty, designators: { type: 'array', minItems: 1, items: nonempty }, live, sessionId: nonempty, targetPageUuid: nonempty },
       ['projectPath', 'designators']),
-    call: args => query_designators(args.projectPath, args.designators, { live: args.live })
+    call: args => query_designators(args.projectPath, args.designators, { live: args.live, sessionId: args.sessionId, targetPageUuid: args.targetPageUuid })
   },
   {
     name: 'lceda_query_region', description: '查询矩形内器件与相交导线，live 刷新活动页', annotations,
-    inputSchema: object({ projectPath: nonempty, region, live }, ['projectPath', 'region']),
-    call: args => query_region(args.projectPath, args.region, { live: args.live })
+    inputSchema: object({ projectPath: nonempty, region, live, sessionId: nonempty, targetPageUuid: nonempty }, ['projectPath', 'region']),
+    call: args => query_region(args.projectPath, args.region, { live: args.live, sessionId: args.sessionId, targetPageUuid: args.targetPageUuid })
   },
   {
     name: 'lceda_diff_since_snapshot', description: '比较快照与本地工程的文件哈希和可解析图元', annotations,

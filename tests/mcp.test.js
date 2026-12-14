@@ -40,6 +40,10 @@ test('stdio 握手、通知、工具发现、七工具调用及错误恢复仅�
   assert.deepEqual(tools.map(tool => tool.name), ['lceda_doctor', 'lceda_snapshot', 'lceda_rollback', 'lceda_batch_apply_module',
     'lceda_query_designators', 'lceda_query_region', 'lceda_diff_since_snapshot'])
   for (const tool of tools) assert.equal(tool.inputSchema.additionalProperties, false)
+  for (const tool of tools.slice(3, 6)) {
+    assert.equal(tool.inputSchema.properties.sessionId.type, 'string')
+    assert.ok(!tool.inputSchema.required.includes('sessionId'))
+  }
   assert.equal((await call('doctor', { timeoutMs: 1 })).results.length, 5)
   const { snapshotId } = await call('snapshot', { projectPath })
   await writeFile(projectPath, 'changed')

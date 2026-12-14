@@ -66,10 +66,15 @@ test('目录快照逐文件 SHA-256、器件和导线增删改，无法解析时
 test('活动页只读提取脚本经目标会话执行，断开后复用缓存', async t => {
   const { projectPath, options } = await sample(t)
   const primitive = fields => Object.fromEntries(Object.entries(fields).map(([k, v]) => ['getState_' + k, () => v]))
+  const calls = []
   const eda = {
+    dmt_EditorControl: {
+      openDocument(id) { calls.push(id); return 'tab' },
+      waitForDocumentReady(id, timeout) { calls.push([id, timeout]); return true }
+    },
     dmt_SelectControl: { getCurrentDocumentInfo: () => ({ uuid: 'A', documentType: 1 }) },
-    sch_PrimitiveComponent: { getAll: () => [primitive({ PrimitiveId: 'c', Designator: 'C1', X: 1, Y: 2,
-      Footprint: '0603', OtherProperty: { Value: '10μF' }, Net: 'GND' })] },
+    sch_PrimitiveComponent: { getAll: (...args) => { calls.push(args); return [primitive({ PrimitiveId: 'c', Designator: 'C1', X: 1, Y: 2,
+      Footprint: { name: '0603' }, OtherProperty: { Value: '10μF' }, Net: 'GND' })] } },
     sch_PrimitiveWire: { getAll: () => [primitive({ PrimitiveId: 'w', Net: 'GND', Line: [0, 0, 1, 2] })] }
   }
   async function run(cmd, ...args) {
@@ -80,7 +85,9 @@ test('活动页只读提取脚本经目标会话执行，断开后复用缓存',
     const AsyncFunction = (async () => {}).constructor
     return new AsyncFunction('eda', await readFile(args[1], 'utf8'))(eda)
   }
-  const index = await getIndex(projectPath, { ...options, run, live: true })
+  const index = await getIndex(projectPath, { ...options, run, live: true, targetPageUuid: 'A' })
+  assert.deepEqual(calls, ['A', ['tab', 15000], ['part', false]])
+  assert.equal(index.components[0].footprint, '0603')
   assert.deepEqual(index.pages, ['A'])
   assert.deepEqual(index.components[0].nets, ['GND'])
   assert.equal(index.wires[0].net, 'GND')
@@ -99,6 +106,22 @@ test('实时活动页不会遮蔽离线多页数据，工程变化后旧活动�
   assert.deepEqual((await getIndex(projectPath, options)).pages, ['A', 'B'])
   await writeFile(projectPath, 'opaque')
   await assert.rejects(getIndex(projectPath, options), /--live/)
-  await getIndex(projectPath, { ...options, data: board() })
-  assert.equal((await query_designators(projectPath, ['C60'], options)).components.length, 1)
+  assert.equal((await getIndex(projectPath, { ...options, data: board() })).components.length, 60)
+  await assert.rejects(getIndex(projectPath, options), /--live/)
+})
+
+test('不解析记录流或超过 2 MiB 的 JSON，注入数据不覆盖磁盘索引', async t => {
+  const { cwd, options } = await sample(t)
+  const root = join(cwd, 'Demo')
+  await mkdir(root)
+  await writeFile(join(root, 'Demo.eprj3'), '{}')
+  const raw = JSON.stringify(board())
+  for (const name of ['page.esch2', 'board.epcb2']) await writeFile(join(root, name), raw)
+  await writeFile(join(root, 'large.json'), raw + ' '.repeat(2 * 1024 * 1024))
+  await assert.rejects(getIndex(root, options), /--live/)
+  await writeFile(join(root, 'small.json'), raw)
+  const local = await getIndex(root, options)
+  assert.equal(local.components.length, 60)
+  await getIndex(root, { ...options, data: { components: [] } })
+  assert.deepEqual(await getIndex(root, options), local)
 })
