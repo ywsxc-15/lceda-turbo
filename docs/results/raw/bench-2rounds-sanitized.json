@@ -1,0 +1,63 @@
+{
+  "source": "task-390 实测摘要，基线 agentToolCalls 已按统计口径更正",
+  "plannedRounds": 5,
+  "completedRounds": 2,
+  "operations": {
+    "modify": 6,
+    "wire": 3
+  },
+  "timing": "after openReady, includes live index",
+  "agentToolCalls": "baseline unmeasured, turbo counts CLI commands only",
+  "runs": [
+    {
+      "round": 1,
+      "baseline": {
+        "elapsedMs": 74462,
+        "agentToolCalls": null,
+        "lcedaSubprocessCalls": 14,
+        "bytes": 119893,
+        "verifiedCount": 6
+      },
+      "turbo": {
+        "elapsedMs": 22352,
+        "agentToolCalls": 4,
+        "lcedaSubprocessCalls": 6,
+        "bytes": 3210,
+        "verifiedCount": 6
+      },
+      "g1ReductionPct": 57.14,
+      "g2ReductionPct": 70,
+      "g3ByteReductionPct": 97.32
+    },
+    {
+      "round": 2,
+      "baseline": {
+        "elapsedMs": 63556,
+        "agentToolCalls": null,
+        "lcedaSubprocessCalls": 14,
+        "bytes": 119894,
+        "verifiedCount": 6
+      },
+      "turbo": {
+        "elapsedMs": 28989,
+        "agentToolCalls": 4,
+        "lcedaSubprocessCalls": 6,
+        "bytes": 3210,
+        "verifiedCount": 6
+      },
+      "g1ReductionPct": 57.14,
+      "g2ReductionPct": 54.4,
+      "g3ByteReductionPct": 97.32
+    }
+  ],
+  "failure": {
+    "round": 3,
+    "side": "baseline",
+    "error": "Project load timeout",
+    "diagnosis": "Electron 资源耗尽（交接诊断）"
+  },
+  "notRun": [
+    4,
+    5
+  ]
+}

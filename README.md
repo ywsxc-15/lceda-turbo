@@ -2,21 +2,21 @@
 
 #嘉立创EDA AI生态热身赛
 
-Phase 4A · 工具生态赛道 · [MIT](LICENSE)
+Phase 4B · 工具生态赛道 · [MIT](LICENSE)
 
 工具本体不调用大模型（离线独立可用，属工具生态赛道），大模型经 MCP / `SKILL.md` 宿主接入。快照、回滚、本地索引、预演和三个基准可离线执行。真实批处理和实时查询需要嘉立创 EDA 专业版，联网诊断使用系统 curl。
 
 | 目录 | 内容 |
 | --- | --- |
 | src/ | CLI、stdio MCP、Source 脚本编译、索引、快照、熔断与代理诊断 |
-| benchmarks/ | run.js 入口与故障、代理案例，normal.js 五轮对照，fixture.js 模拟 CLI 子进程 |
+| benchmarks/ | run.js 入口与故障、代理案例，normal.js 五轮对照，fixture.js 模拟 CLI 子进程。live.js 为独立真机脚本 |
 | tests/ | node:test 单元测试、协议和端到端回归，含三项基准 |
 | skills/lceda-turbo/ | [宿主操作指南](skills/lceda-turbo/SKILL.md) |
 | docs/ | [环境记录](docs/environment.md)和[立项申报书](docs/proposal.md) |
 
 ## 安装步骤
 
-1. 安装 Node.js 24，使用原生 ESM 和内置模块，零第三方依赖。
+1. 真机记录环境为 Windows 11、Node.js 24.15.0、嘉立创 EDA Pro 4.1.105.0339a6cd。离线只需安装 Node.js 24，使用原生 ESM 和内置模块，零第三方依赖。
 2. 克隆仓库后进入仓库根目录。无需 npm install。Windows 若限制 npm.ps1，可用 npm.cmd。
 3. 仅在真机操作时，确认与编辑器配套的 lceda-pro 在 PATH 中，或将环境变量 LCEDA_CLI 指向该可执行文件。工程放在仓库外，固定一个工程外可写目录运行工具。
 
@@ -39,20 +39,22 @@ node benchmarks/run.js --case proxy --json
 
 默认 --case all。成功退出码为 0，断言失败或参数错误为非零。所有案例在临时目录执行并清理，报告标记 `environment: "offline-fixture"`。不访问真实工程、编辑器或公网。
 
-- **C1 normal** 在 Demo60/Demo60.eprj3 与 sch/P1.json、P2.json 上，从两页共 60 个器件开始，放置 4 个、修改 2 个位号、连接 3 段导线。预期两组最终图元相同，64 个器件无重复，P2 不变，G1–G3 同时达标。
+- **C1 normal** 在 Demo60/Demo60.eprj3 与 sch/P1.json、P2.json 上，从两页共 60 个器件开始，放置 4 个、修改 2 个位号、连接 3 段导线。预期两组最终图元相同，64 个器件无重复，P2 不变，调用次数、耗时和 JSON 字节降幅达到离线断言阈值，Token 未测。
 - **C2 fault** 在 Board/Board.eprj3、sch/Schematic1/P1.esch2、pcb/PCB1.epcb2 上模拟部分写入和持续超时。预期写入一次，按 2、3、5 秒只读核验三次（加速时钟），OPEN 自动诊断，拒绝再次批处理、回滚和错误 ID。正确重置后回滚三个文件，逐项校验 SHA-256。
 - **C3 proxy** 在隔离环境对象注入 HTTPS_PROXY=http://127.0.0.1:1 并清空 NO_PROXY，用探测桩模拟五域名双路径。预期仅 lceda.cn 和 pro.lceda.cn 进入 affected，三种规则精确匹配，凭据不出现在结果中，耗时低于 5 秒。
 
-## 目标验收表（G1–G4，区分离线基准实测值与真机 EDA 待测项，绝不把合成数据冒充真机数据）
+## 目标验收表
 
-以下是 Windows、Node.js 24.15.0 一次离线运行的记录。路径长度、进程启动和磁盘负载会影响结果。
+[立项目标](docs/proposal.md) · [真机过程与复现步骤](docs/results/phase4-e2e.md) · [脱敏 JSON](docs/results/live-e2e.json)
 
-| 目标 | 门槛 | 离线基准实测 | 真机待测 |
+| 目标 | 门槛 | 离线 fixture | 真机实测 |
 | --- | --- | --- | --- |
-| G1 外部 CLI 次数 | 减少 ≥70% | 14 → 3，减少 78.57% | 编辑器实际调用总数 |
-| G2 端到端中位数 | 减少 ≥40% | 4090 → 1181 ms，减少 71.12% | 含库访问、保存及实时刷新 |
-| G3 返回 JSON 字节 | 减少 ≥80% | 33782 → 3947 B，减少 88.32% | 实际工程、宿主上下文与 Token |
-| G4 有界退出与恢复 | 最多三次核验，OPEN 新增写入 0，恢复 100%，诊断 <5 s | 核验 3 次，新增 0，3/3 文件一致，代理桩约 0.94 ms | 编辑器超时、持久化与真实 curl 墙钟耗时 |
+| G1 外部 CLI / 桥接请求 | 减少 ≥70% | 14 → 3，78.57% | 两轮 lceda 子进程均为 14 → 6，57.14%，**未达**。batch 和 live 各需预检、会话查询与调用 |
+| G2 端到端耗时 | 各至少 5 次交替，中位数减少 ≥40% | 4119 → 1206 ms，70.72% | R1 74462 → 22352 ms（70.0%），R2 63556 → 28989 ms（54.4%）。N=2，仅供参考，均不含打开工程 |
+| G3 上下文与输入 Token | 各减少 ≥80% | 33782 → 3947 B，88.32%，Token 待验 | R1 119893 → 3210 B，R2 119894 → 3210 B，均约 97.32%。Token 待验 |
+| G4 有界退出与恢复 | 最多三次重试，OPEN 新增写 0，恢复 100%，代理诊断 5 秒内 | C2 核验 3 次，新增写 0，3/3 文件一致。C3 五域名代理桩约 0.92 ms | 整目录快照与回滚 7/7 SHA-256 一致；真实代理故障注入端到端 4.235 s（< 5 s，识别 3 个受影响域名并输出规则）；真机超时重试/熔断/错误 ID 重置待测（由离线 C2 验证） |
+
+离线列来自 Windows 11、Node 24.15.0 的一次运行，路径与机器负载会影响数值。真机基线由脚本驱动，Agent 工具次数未测。Turbo 的四条上层命令与六次底层调用分开记录。
 
 C1 交替先后顺序跑五轮，每组从新副本开始。计时从首次预检或建索引开始，到核验完成为止，不含造数和跨组比较。每次 CLI 调用实际启动 Node 子进程，无人工延时。两组都执行 doctor、session list。Baseline 初读全板，逐条 invoke 并保存 9 次，位号和区域核验各读一次全板。Turbo 首建索引、整目录快照、单次 invoke 并保存一次，随后本地查位号、查区域和 Diff。保存包含在 invoke 内。G3 累加模型可见的紧凑 JSON UTF-8 字节，含基线预检、全量读取和操作回执，以及 Turbo 首建摘要、完整批处理报告、两次查询和 Diff。内部缓存和协议封装不计入。
 
@@ -85,7 +87,7 @@ CLI batch 默认实写，预演会生成经校验的快照和 module.js，跳过
 
 ```powershell
 node src/cli.js batch module.json --session 42 --json
-node src/cli.js query-designators $p "C61,C62" --live --session 42 --json
+node src/cli.js query-designators $p "C61,C62" --page page-uuid --live --session 42 --json
 node src/cli.js query-region $p "80,160,160,230" --page page-uuid --live --session 42 --json
 node src/cli.js diff $snapshotId --json
 ```
@@ -137,4 +139,10 @@ node src/cli.js doctor --timeout 8000 --json
 
 - Phase 4A 已覆盖整目录保护、原理图 Source 放置、改位号、导线、局部查询与熔断恢复。未实现 PCB 写入。导线坐标须为真实引脚连接点，需另行检查电气连通和 DRC。
 - 离线仅尝试解析不超过 2 MiB 的 .json 和 .eprj3 图元 JSON。真实 .esch2 记录流需 --live 首建缓存，指定页时会切换图页。实时缓存仅保留最近一页，磁盘变化后需重建。文件 Diff 仅比较已落盘内容，缺少可解析图元时 structured 为 null。
-- Source 保存成功不保证异步落盘已经完成。请核实落盘后再做 Diff 或关闭工程。快照仅保护本地文件，无法撤销云端操作。未在真实编辑器中执行本轮写入或测量性能。
+- Source 保存成功不保证异步落盘已经完成。请核实落盘后再做 Diff 或关闭工程。快照仅保护本地文件，无法撤销云端操作。
+- **rollback 前关闭对应编辑器窗口并等待进程退出**。仅 session abort 不够。核对测试会话后可用 `lceda-pro session close --session <id> --destroy`。Windows 目录 rename 遇 EPERM、EBUSY、EACCES 会先备份校验，再原地同步，失败尝试从 previous 恢复。原地操作非原子，仍有中断风险。
+- 真机计划 5 轮，R3 基线报 Project load timeout，交接诊断为连续开 Electron 窗口耗尽资源。首轮 live 建索引约 12.7 s（写后查询参考值），缓存体积未单测。Token 待验。真机脚本仅供授权的隔离样本使用，默认测试和 CI 均不运行。
+
+## 交付记录
+
+[开发日志与 AI 分工](docs/development-log.md) · [Phase 5 模型验证模板（未测）](docs/model-validation.md) · [视频分镜（尚未发布）](docs/video-script.md) · [变更记录](CHANGELOG.md)。仓库仅提供合成夹具和脱敏实测摘要，不分发真实工程。

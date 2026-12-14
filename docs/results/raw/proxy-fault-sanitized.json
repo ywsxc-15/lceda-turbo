@@ -1,0 +1,108 @@
+{
+  "client": "curl.exe",
+  "env": {
+    "HTTPS_PROXY": "http://127.0.0.1:1",
+    "NO_PROXY": ""
+  },
+  "wallClockMs": 4235,
+  "elapsedMs": 3838,
+  "timeoutMs": 3600,
+  "affected": [
+    "lceda.cn",
+    "szlcsc.com",
+    "passport.jlc.com"
+  ],
+  "results": [
+    {
+      "host": "lceda.cn",
+      "source": "HTTPS_PROXY",
+      "current": {
+        "status": null,
+        "tunnel": null,
+        "ms": 4,
+        "error": "连接失败"
+      },
+      "direct": {
+        "status": 200,
+        "tunnel": null,
+        "ms": 2435,
+        "error": null
+      },
+      "diagnosis": "疑似代理拦截或故障"
+    },
+    {
+      "host": "pro.lceda.cn",
+      "source": "HTTPS_PROXY",
+      "current": {
+        "status": null,
+        "tunnel": null,
+        "ms": 3,
+        "error": "连接失败"
+      },
+      "direct": {
+        "status": null,
+        "tunnel": null,
+        "ms": 3291,
+        "error": "超时"
+      },
+      "diagnosis": "双路径异常"
+    },
+    {
+      "host": "oshwhub.com",
+      "source": "HTTPS_PROXY",
+      "current": {
+        "status": null,
+        "tunnel": null,
+        "ms": 3,
+        "error": "连接失败"
+      },
+      "direct": {
+        "status": null,
+        "tunnel": null,
+        "ms": 3134,
+        "error": "超时"
+      },
+      "diagnosis": "双路径异常"
+    },
+    {
+      "host": "szlcsc.com",
+      "source": "HTTPS_PROXY",
+      "current": {
+        "status": null,
+        "tunnel": null,
+        "ms": 3,
+        "error": "连接失败"
+      },
+      "direct": {
+        "status": 302,
+        "tunnel": null,
+        "ms": 2186,
+        "error": null
+      },
+      "diagnosis": "疑似代理拦截或故障"
+    },
+    {
+      "host": "passport.jlc.com",
+      "source": "HTTPS_PROXY",
+      "current": {
+        "status": null,
+        "tunnel": null,
+        "ms": 3,
+        "error": "连接失败"
+      },
+      "direct": {
+        "status": 200,
+        "tunnel": null,
+        "ms": 1387,
+        "error": null
+      },
+      "diagnosis": "疑似代理拦截或故障"
+    }
+  ],
+  "rules": {
+    "mihomo": "- DOMAIN,lceda.cn,DIRECT\n- DOMAIN,szlcsc.com,DIRECT\n- DOMAIN,passport.jlc.com,DIRECT",
+    "windows": "lceda.cn;szlcsc.com;passport.jlc.com",
+    "noProxy": "lceda.cn,szlcsc.com,passport.jlc.com"
+  },
+  "credentialsLeaked": false
+}

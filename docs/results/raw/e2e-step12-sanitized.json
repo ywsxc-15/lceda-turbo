@@ -1,0 +1,169 @@
+{
+  "source": "task-360 / task-379 实测摘要及与 diff 修改前哈希匹配的快照清单",
+  "projectPath": "<TEMP>/lceda_turbo_live_e2e/16P1D_EDA_complete",
+  "project": {
+    "name": "16P1D_EDA_complete",
+    "isolatedCopy": true,
+    "originalModified": false,
+    "visibleWindow": true,
+    "pages": [
+      {
+        "name": "ESP32",
+        "parts": 35,
+        "wires": 89
+      },
+      {
+        "name": "DC",
+        "parts": 39,
+        "wires": 27
+      },
+      {
+        "name": "RELAY",
+        "parts": 40,
+        "wires": 0
+      }
+    ],
+    "totalParts": 114,
+    "totalWires": 116,
+    "maxX": 860,
+    "maxY": 705
+  },
+  "snapshotFiles": [
+    {
+      "path": "16P1D_EDA_complete.eprj3",
+      "sha256": "b90f991e817e1ab8e96181004603e5717ef529fd7a421ce0c3117c2f01f8881e"
+    },
+    {
+      "path": "eprj3-intro.md",
+      "sha256": "562c143f175d6d8f86f9566f28444a5154caa9d4c01ee4d57eea092910486c5f"
+    },
+    {
+      "path": "pcb/esp_mcb_pcb.epcb2",
+      "sha256": "b7f98c8a4191c61c392ebf8ab9ae799f424acecd31ab0c71f82a62e55079eeb6"
+    },
+    {
+      "path": "sch/ESP_MCB_SCH/ESP_MCB_SCH.ecfg",
+      "sha256": "79f58c98b3ed765344efa9aa73684dc4142c73eb3fcc60745071ff32acc25874"
+    },
+    {
+      "path": "sch/ESP_MCB_SCH/dc.esch2",
+      "sha256": "f3d5f9d8ea2ffa7b4ebf3f2e90d7ef91b18d68d871f55b241ea3ca22f2a0ac70"
+    },
+    {
+      "path": "sch/ESP_MCB_SCH/esp32.esch2",
+      "sha256": "d6b0affe230eea9bb969bc97fb1822cb41c6a30b5ce2cb4e132189f3395be114"
+    },
+    {
+      "path": "sch/ESP_MCB_SCH/relay.esch2",
+      "sha256": "9fb6c34df357a0913ede5f79f4ab606c034d3772571aea0ee399d7462e7462c7"
+    }
+  ],
+  "e2e": {
+    "snapshot": {
+      "fileCount": 7,
+      "verified": true,
+      "ms": 893
+    },
+    "live": {
+      "ms": 12043,
+      "bytes": 426,
+      "rawBytes": 7820,
+      "prunedBytes": 425,
+      "ratio": 0.9456,
+      "found": [
+        "C7",
+        "C8"
+      ]
+    },
+    "cachedRegion": {
+      "bounds": [
+        0,
+        0,
+        500,
+        500
+      ],
+      "ms": 423,
+      "bytes": 2752,
+      "compCount": 8,
+      "wireCount": 10,
+      "ratio": 0.6482
+    },
+    "batch": {
+      "ms": 15696,
+      "count": 4,
+      "saved": true,
+      "wires": [
+        "VCC_TURBO",
+        "GND_TURBO"
+      ],
+      "liveQueryMs": 12733,
+      "found": [
+        {
+          "des": "C901",
+          "x": 1060,
+          "y": 300
+        },
+        {
+          "des": "C902",
+          "x": 1060,
+          "y": 200
+        }
+      ]
+    },
+    "modify": {
+      "ms": 8936,
+      "saved": true,
+      "from": "C902",
+      "to": "C903",
+      "found": [
+        "C901",
+        "C903"
+      ]
+    },
+    "fileDiff": {
+      "files": {
+        "added": [],
+        "removed": [],
+        "modified": [
+          {
+            "before": {
+              "path": "16P1D_EDA_complete.eprj3",
+              "sha256": "b90f991e817e1ab8e96181004603e5717ef529fd7a421ce0c3117c2f01f8881e"
+            },
+            "after": {
+              "path": "16P1D_EDA_complete.eprj3",
+              "sha256": "7efe49886cdce8b4cdd87c712b411ca5385b9a91d793d1052a6bd65dab5f87c9"
+            }
+          },
+          {
+            "before": {
+              "path": "sch/ESP_MCB_SCH/dc.esch2",
+              "sha256": "f3d5f9d8ea2ffa7b4ebf3f2e90d7ef91b18d68d871f55b241ea3ca22f2a0ac70"
+            },
+            "after": {
+              "path": "sch/ESP_MCB_SCH/dc.esch2",
+              "sha256": "f8e0de825983be7ab76e9dcc2d1334bd4fffa9ce5faca5838f7f24a001978adf"
+            }
+          }
+        ]
+      },
+      "structured": null,
+      "rawBytes": 8104935,
+      "prunedBytes": 693,
+      "reductionRatio": 0.9999,
+      "isG3": false
+    },
+    "rollback": {
+      "firstError": "EPERM",
+      "afterEditorExit": true,
+      "fileCount": 7,
+      "verified": true,
+      "diffFilesAfterRollback": {
+        "added": [],
+        "removed": [],
+        "modified": []
+      },
+      "fallbackLiveVerified": null
+    }
+  }
+}

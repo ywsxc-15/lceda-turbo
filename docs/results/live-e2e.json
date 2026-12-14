@@ -1,0 +1,324 @@
+{
+  "environment": "live-eda",
+  "os": "Windows 11",
+  "node": "24.15.0",
+  "lcedaPro": "4.1.105.0339a6cd",
+  "sources": [
+    "raw/e2e-step12-sanitized.json",
+    "raw/bench-2rounds-sanitized.json",
+    "raw/proxy-fault-sanitized.json"
+  ],
+  "project": {
+    "name": "16P1D_EDA_complete",
+    "isolatedCopy": true,
+    "originalModified": false,
+    "visibleWindow": true,
+    "pages": [
+      {
+        "name": "ESP32",
+        "parts": 35,
+        "wires": 89
+      },
+      {
+        "name": "DC",
+        "parts": 39,
+        "wires": 27
+      },
+      {
+        "name": "RELAY",
+        "parts": 40,
+        "wires": 0
+      }
+    ],
+    "totalParts": 114,
+    "totalWires": 116,
+    "maxX": 860,
+    "maxY": 705
+  },
+  "e2e": {
+    "snapshot": {
+      "fileCount": 7,
+      "verified": true,
+      "ms": 893
+    },
+    "live": {
+      "ms": 12043,
+      "bytes": 426,
+      "rawBytes": 7820,
+      "prunedBytes": 425,
+      "ratio": 0.9456,
+      "found": [
+        "C7",
+        "C8"
+      ]
+    },
+    "cachedRegion": {
+      "bounds": [
+        0,
+        0,
+        500,
+        500
+      ],
+      "ms": 423,
+      "bytes": 2752,
+      "compCount": 8,
+      "wireCount": 10,
+      "ratio": 0.6482
+    },
+    "batch": {
+      "ms": 15696,
+      "count": 4,
+      "saved": true,
+      "wires": [
+        "VCC_TURBO",
+        "GND_TURBO"
+      ],
+      "liveQueryMs": 12733,
+      "found": [
+        {
+          "des": "C901",
+          "x": 1060,
+          "y": 300
+        },
+        {
+          "des": "C902",
+          "x": 1060,
+          "y": 200
+        }
+      ]
+    },
+    "modify": {
+      "ms": 8936,
+      "saved": true,
+      "from": "C902",
+      "to": "C903",
+      "found": [
+        "C901",
+        "C903"
+      ]
+    },
+    "fileDiff": {
+      "files": {
+        "added": [],
+        "removed": [],
+        "modified": [
+          {
+            "before": {
+              "path": "16P1D_EDA_complete.eprj3",
+              "sha256": "b90f991e817e1ab8e96181004603e5717ef529fd7a421ce0c3117c2f01f8881e"
+            },
+            "after": {
+              "path": "16P1D_EDA_complete.eprj3",
+              "sha256": "7efe49886cdce8b4cdd87c712b411ca5385b9a91d793d1052a6bd65dab5f87c9"
+            }
+          },
+          {
+            "before": {
+              "path": "sch/ESP_MCB_SCH/dc.esch2",
+              "sha256": "f3d5f9d8ea2ffa7b4ebf3f2e90d7ef91b18d68d871f55b241ea3ca22f2a0ac70"
+            },
+            "after": {
+              "path": "sch/ESP_MCB_SCH/dc.esch2",
+              "sha256": "f8e0de825983be7ab76e9dcc2d1334bd4fffa9ce5faca5838f7f24a001978adf"
+            }
+          }
+        ]
+      },
+      "structured": null,
+      "rawBytes": 8104935,
+      "prunedBytes": 693,
+      "reductionRatio": 0.9999,
+      "isG3": false
+    },
+    "rollback": {
+      "firstError": "EPERM",
+      "afterEditorExit": true,
+      "fileCount": 7,
+      "verified": true,
+      "diffFilesAfterRollback": {
+        "added": [],
+        "removed": [],
+        "modified": []
+      },
+      "fallbackLiveVerified": null
+    }
+  },
+  "benchmark": {
+    "plannedRounds": 5,
+    "completedRounds": 2,
+    "operations": {
+      "modify": 6,
+      "wire": 3
+    },
+    "timing": "after openReady, includes live index",
+    "agentToolCalls": "baseline unmeasured, turbo counts CLI commands only",
+    "runs": [
+      {
+        "round": 1,
+        "baseline": {
+          "elapsedMs": 74462,
+          "agentToolCalls": null,
+          "lcedaSubprocessCalls": 14,
+          "bytes": 119893,
+          "verifiedCount": 6
+        },
+        "turbo": {
+          "elapsedMs": 22352,
+          "agentToolCalls": 4,
+          "lcedaSubprocessCalls": 6,
+          "bytes": 3210,
+          "verifiedCount": 6
+        },
+        "g1ReductionPct": 57.14,
+        "g2ReductionPct": 70,
+        "g3ByteReductionPct": 97.32
+      },
+      {
+        "round": 2,
+        "baseline": {
+          "elapsedMs": 63556,
+          "agentToolCalls": null,
+          "lcedaSubprocessCalls": 14,
+          "bytes": 119894,
+          "verifiedCount": 6
+        },
+        "turbo": {
+          "elapsedMs": 28989,
+          "agentToolCalls": 4,
+          "lcedaSubprocessCalls": 6,
+          "bytes": 3210,
+          "verifiedCount": 6
+        },
+        "g1ReductionPct": 57.14,
+        "g2ReductionPct": 54.4,
+        "g3ByteReductionPct": 97.32
+      }
+    ],
+    "failure": {
+      "round": 3,
+      "side": "baseline",
+      "error": "Project load timeout",
+      "diagnosis": "Electron 资源耗尽（交接诊断）"
+    },
+    "notRun": [
+      4,
+      5
+    ],
+    "indexCostReferenceMs": 12733,
+    "indexCostSource": "task-360 Q_AFTER_BATCH, R1 standalone timing unavailable",
+    "cacheBytes": null,
+    "tokens": null,
+    "g1": "未达 70%",
+    "g2": "N=2 参考",
+    "g3": "字节已测，Token 待验",
+    "g4": "整目录快照与回滚 7/7 SHA-256 一致；真实代理故障注入端到端 4.235 s（< 5 s，识别 3 个受影响域名并输出规则）；真机超时重试/熔断/错误 ID 重置待测（由离线 C2 验证）",
+    "liveProxyFaultTest": {
+      "client": "curl.exe",
+      "env": {
+        "HTTPS_PROXY": "http://127.0.0.1:1",
+        "NO_PROXY": ""
+      },
+      "wallClockMs": 4235,
+      "elapsedMs": 3838,
+      "timeoutMs": 3600,
+      "affected": [
+        "lceda.cn",
+        "szlcsc.com",
+        "passport.jlc.com"
+      ],
+      "results": [
+        {
+          "host": "lceda.cn",
+          "source": "HTTPS_PROXY",
+          "current": {
+            "status": null,
+            "tunnel": null,
+            "ms": 4,
+            "error": "连接失败"
+          },
+          "direct": {
+            "status": 200,
+            "tunnel": null,
+            "ms": 2435,
+            "error": null
+          },
+          "diagnosis": "疑似代理拦截或故障"
+        },
+        {
+          "host": "pro.lceda.cn",
+          "source": "HTTPS_PROXY",
+          "current": {
+            "status": null,
+            "tunnel": null,
+            "ms": 3,
+            "error": "连接失败"
+          },
+          "direct": {
+            "status": null,
+            "tunnel": null,
+            "ms": 3291,
+            "error": "超时"
+          },
+          "diagnosis": "双路径异常"
+        },
+        {
+          "host": "oshwhub.com",
+          "source": "HTTPS_PROXY",
+          "current": {
+            "status": null,
+            "tunnel": null,
+            "ms": 3,
+            "error": "连接失败"
+          },
+          "direct": {
+            "status": null,
+            "tunnel": null,
+            "ms": 3134,
+            "error": "超时"
+          },
+          "diagnosis": "双路径异常"
+        },
+        {
+          "host": "szlcsc.com",
+          "source": "HTTPS_PROXY",
+          "current": {
+            "status": null,
+            "tunnel": null,
+            "ms": 3,
+            "error": "连接失败"
+          },
+          "direct": {
+            "status": 302,
+            "tunnel": null,
+            "ms": 2186,
+            "error": null
+          },
+          "diagnosis": "疑似代理拦截或故障"
+        },
+        {
+          "host": "passport.jlc.com",
+          "source": "HTTPS_PROXY",
+          "current": {
+            "status": null,
+            "tunnel": null,
+            "ms": 3,
+            "error": "连接失败"
+          },
+          "direct": {
+            "status": 200,
+            "tunnel": null,
+            "ms": 1387,
+            "error": null
+          },
+          "diagnosis": "疑似代理拦截或故障"
+        }
+      ],
+      "rules": {
+        "mihomo": "- DOMAIN,lceda.cn,DIRECT\n- DOMAIN,szlcsc.com,DIRECT\n- DOMAIN,passport.jlc.com,DIRECT",
+        "windows": "lceda.cn;szlcsc.com;passport.jlc.com",
+        "noProxy": "lceda.cn,szlcsc.com,passport.jlc.com"
+      },
+      "credentialsLeaked": false
+    }
+  }
+}
