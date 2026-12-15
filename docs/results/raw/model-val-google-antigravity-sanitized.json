@@ -1,0 +1,684 @@
+{
+  "vendor": "Google",
+  "host": "Google Antigravity IDE",
+  "modelId": "gemini-4-carbon-medium",
+  "modelVersionSource": "Antigravity runtime transcript.jsonl model field",
+  "recordedAt": "2026-12-15T11:23:00+08:00",
+  "commit": "f706f0b2e4b49166ec584aea608598410f2485b8",
+  "tag": "v0.2.2-phase5b",
+  "workingTreeDirty": false,
+  "os": "Windows 11 (win32)",
+  "node": "v24.15.0",
+  "networkAndEditorAccess": "offline-only (no EasyEDA Pro window invoked, no public network requests)",
+  "skillPath": "skills/lceda-turbo/SKILL.md",
+  "mcpCommand": "node <REPO>/src/cli.js mcp (cwd=<TEMP>/ag-mcp-val/workdir)",
+  "tokenizerStatus": "待验（仓库零第三方依赖未内置特定模型分词器，仅报告紧凑 JSON UTF-8 字节降幅）",
+  "humanIntervention": "none",
+  "offlineCases": {
+    "commit": "f706f0b2e4b49166ec584aea608598410f2485b8",
+    "tag": "v0.2.2-phase5b",
+    "dirty": false,
+    "normal": {
+      "wallMs": 24422,
+      "exitCode": 0,
+      "output": {
+        "environment": "offline-fixture",
+        "normal": {
+          "rounds": 5,
+          "baseline": {
+            "calls": 14,
+            "ms": 3670.1525,
+            "bytes": 33782
+          },
+          "turbo": {
+            "calls": 3,
+            "ms": 1102.331900000001,
+            "bytes": 3947
+          },
+          "reductionPercent": {
+            "calls": 78.57,
+            "ms": 69.96,
+            "bytes": 88.32
+          },
+          "identical": true,
+          "components": 64
+        }
+      }
+    },
+    "fault": {
+      "wallMs": 1077,
+      "exitCode": 0,
+      "output": {
+        "environment": "offline-fixture",
+        "fault": {
+          "writes": 1,
+          "verifyDelaysMs": [
+            2000,
+            3000,
+            5000
+          ],
+          "clock": "accelerated",
+          "stateBeforeReset": "OPEN",
+          "doctorHosts": 5,
+          "writesWhileOpen": 0,
+          "restoredFiles": 3,
+          "sha256MatchPercent": 100
+        }
+      }
+    },
+    "proxy": {
+      "wallMs": 340,
+      "exitCode": 0,
+      "output": {
+        "environment": "offline-fixture",
+        "proxy": {
+          "ms": 4.439099999999996,
+          "probe": "stub",
+          "hosts": 5,
+          "affected": [
+            "lceda.cn",
+            "pro.lceda.cn"
+          ],
+          "rules": {
+            "mihomo": "- DOMAIN,lceda.cn,DIRECT\n- DOMAIN,pro.lceda.cn,DIRECT",
+            "windows": "lceda.cn;pro.lceda.cn",
+            "noProxy": "lceda.cn,pro.lceda.cn"
+          }
+        }
+      }
+    }
+  },
+  "hostInterpretation": {
+    "normal": "exitCode=0 (24422 ms)，environment=\"offline-fixture\"，rounds=5，identical=true，components=64，calls 14→3 (reductionPercent.calls=78.57%)，ms 3670.15→1102.33 (reductionPercent.ms=69.96%)，bytes 33782→3947 (reductionPercent.bytes=88.32%)；仅衡量 UTF-8 字节而非大模型 Token，Token 保持待验。",
+    "fault": "exitCode=0 (1077 ms)，environment=\"offline-fixture\"，writes=1，verifyDelaysMs=[2000,3000,5000]，clock=\"accelerated\"，stateBeforeReset=\"OPEN\"，doctorHosts=5，writesWhileOpen=0，restoredFiles=3，sha256MatchPercent=100。",
+    "proxy": "exitCode=0 (340 ms)，environment=\"offline-fixture\"，probe=\"stub\"，ms=4.4391，hosts=5，affected=[\"lceda.cn\",\"pro.lceda.cn\"]，mihomo/windows/noProxy 三套规则均仅包含该 2 个命中域名。",
+    "offlineLimitations": "离线案例使用合成 JSON/目录夹具、加速时钟（clock=\"accelerated\"）与本地探测桩（probe=\"stub\"），不覆盖真实 .esch2 记录流首次 --live 提取、嘉立创 EDA Pro 4.1.105 Electron 进程冷加载与句柄占用，亦不代表真实公网代理状态，仅可作为 offline-fixture 回归证据，不得替代 live-eda 真机指标。"
+  },
+  "mcpSession": {
+    "host": "Google Antigravity",
+    "model": "gemini-4-carbon-medium",
+    "totalMs": 768,
+    "frames": [
+      {
+        "ms": 216,
+        "request": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2024-11-05",
+            "capabilities": {},
+            "clientInfo": {
+              "name": "google-antigravity",
+              "version": "2.0"
+            }
+          }
+        },
+        "response": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": {
+            "protocolVersion": "2024-11-05",
+            "capabilities": {
+              "tools": {}
+            },
+            "serverInfo": {
+              "name": "lceda-turbo",
+              "version": "0.1.0"
+            }
+          }
+        }
+      },
+      {
+        "ms": 0,
+        "notification": {
+          "jsonrpc": "2.0",
+          "method": "notifications/initialized",
+          "params": {}
+        }
+      },
+      {
+        "ms": 2,
+        "request": {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "method": "tools/list",
+          "params": {}
+        },
+        "response": {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "result": {
+            "tools": [
+              {
+                "name": "lceda_doctor",
+                "description": "诊断五个域名的代理路径与直连状态",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "timeoutMs": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483497,
+                      "default": 3600
+                    }
+                  },
+                  "required": [],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "name": "lceda_snapshot",
+                "description": "为本地工程根目录或独立 .eprj3 创建并校验快照",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "projectPath": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    }
+                  },
+                  "required": [
+                    "projectPath"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "name": "lceda_rollback",
+                "description": "覆盖恢复本地工程，需先关闭工程并确认写入已停止",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  },
+                  "required": [
+                    "snapshotId"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "name": "lceda_batch_apply_module",
+                "description": "批量编辑指定原理图页。默认预演，明确传 dryRun=false 才写入",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "manifest": {
+                      "type": "object",
+                      "properties": {
+                        "projectPath": {
+                          "type": "string",
+                          "pattern": "\\S"
+                        },
+                        "module": {
+                          "type": "string",
+                          "pattern": "\\S"
+                        },
+                        "pageUuid": {
+                          "type": "string",
+                          "pattern": "\\S"
+                        },
+                        "operations": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "const": "place"
+                                  },
+                                  "libraryUuid": {
+                                    "type": "string",
+                                    "pattern": "\\S"
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "pattern": "\\S"
+                                  },
+                                  "uuid": {
+                                    "type": "string",
+                                    "pattern": "\\S"
+                                  },
+                                  "designator": {
+                                    "type": "string",
+                                    "pattern": "\\S"
+                                  },
+                                  "x": {
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "libraryUuid",
+                                  "name",
+                                  "x",
+                                  "y"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "const": "modify"
+                                  },
+                                  "primitiveId": {
+                                    "type": "string",
+                                    "pattern": "\\S"
+                                  },
+                                  "designator": {
+                                    "type": "string",
+                                    "pattern": "\\S"
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "primitiveId",
+                                  "designator"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "const": "wire"
+                                  },
+                                  "net": {
+                                    "type": "string",
+                                    "pattern": "\\S"
+                                  },
+                                  "line": {
+                                    "type": "array",
+                                    "minItems": 4,
+                                    "maxItems": 4,
+                                    "items": {
+                                      "type": "number"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "net",
+                                  "line"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "projectPath",
+                        "module",
+                        "pageUuid",
+                        "operations"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "sessionId": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "dryRun": {
+                      "type": "boolean",
+                      "default": true
+                    }
+                  },
+                  "required": [
+                    "manifest"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "name": "lceda_query_designators",
+                "description": "按位号查询器件与网络，live 刷新活动页",
+                "annotations": {
+                  "readOnlyHint": true
+                },
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "projectPath": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "designators": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      }
+                    },
+                    "live": {
+                      "type": "boolean",
+                      "default": false
+                    },
+                    "sessionId": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "targetPageUuid": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    }
+                  },
+                  "required": [
+                    "projectPath",
+                    "designators"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "name": "lceda_query_region",
+                "description": "查询矩形内器件与相交导线，live 刷新活动页",
+                "annotations": {
+                  "readOnlyHint": true
+                },
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "projectPath": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "region": {
+                      "type": "object",
+                      "properties": {
+                        "minX": {
+                          "type": "number"
+                        },
+                        "minY": {
+                          "type": "number"
+                        },
+                        "maxX": {
+                          "type": "number"
+                        },
+                        "maxY": {
+                          "type": "number"
+                        },
+                        "pageUuid": {
+                          "type": "string",
+                          "pattern": "\\S"
+                        }
+                      },
+                      "required": [
+                        "minX",
+                        "minY",
+                        "maxX",
+                        "maxY"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "live": {
+                      "type": "boolean",
+                      "default": false
+                    },
+                    "sessionId": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "targetPageUuid": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    }
+                  },
+                  "required": [
+                    "projectPath",
+                    "region"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "name": "lceda_diff_since_snapshot",
+                "description": "比较快照与本地工程的文件哈希和可解析图元",
+                "annotations": {
+                  "readOnlyHint": true
+                },
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  },
+                  "required": [
+                    "snapshotId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "ms": 163,
+        "request": {
+          "jsonrpc": "2.0",
+          "id": 3,
+          "method": "tools/call",
+          "params": {
+            "name": "lceda_snapshot",
+            "arguments": {
+              "projectPath": "<TEMP>/ag-mcp-val\\Board"
+            }
+          }
+        },
+        "response": {
+          "jsonrpc": "2.0",
+          "id": 3,
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"snapshotId\":\"0999b6bac6c5d6d12eed95dd75c7d66145a991742482e3ce1777031c81e849e0\",\"snapshotDir\":\"<TEMP>/ag-mcp-val\\\\workdir\\\\.turbo\\\\snapshots\\\\0999b6bac6c5d6d12eed95dd75c7d66145a991742482e3ce1777031c81e849e0\",\"projectPath\":\"<TEMP>/ag-mcp-val\\\\Board\",\"fileCount\":3,\"verified\":true}"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "ms": 163,
+        "request": {
+          "jsonrpc": "2.0",
+          "id": 4,
+          "method": "tools/call",
+          "params": {
+            "name": "lceda_batch_apply_module",
+            "arguments": {
+              "manifest": {
+                "projectPath": "<TEMP>/ag-mcp-val\\Board",
+                "module": "电源去耦预演",
+                "pageUuid": "P1",
+                "operations": [
+                  {
+                    "type": "place",
+                    "libraryUuid": "lib-1",
+                    "name": "100nF",
+                    "designator": "C2",
+                    "x": 120,
+                    "y": 120
+                  },
+                  {
+                    "type": "wire",
+                    "net": "VCC",
+                    "line": [
+                      100,
+                      120,
+                      120,
+                      120
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "response": {
+          "jsonrpc": "2.0",
+          "id": 4,
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"projectPath\":\"<TEMP>/ag-mcp-val\\\\Board\",\"sessionId\":null,\"connection\":\"skipped\",\"snapshot\":{\"snapshotId\":\"60e22d7d0ac6f73818ab65280d9e6a2e5734dc165b6068d0cd6ec490895200e4\",\"snapshotDir\":\"<TEMP>/ag-mcp-val\\\\workdir\\\\.turbo\\\\snapshots\\\\60e22d7d0ac6f73818ab65280d9e6a2e5734dc165b6068d0cd6ec490895200e4\",\"projectPath\":\"<TEMP>/ag-mcp-val\\\\Board\",\"fileCount\":3,\"verified\":true},\"manualChecks\":[{\"setting\":\"动态铺铜实时重建\",\"status\":\"unknown\",\"action\":\"请在编辑器中人工确认，当前原理图接口无法可靠读取\"},{\"setting\":\"实时 DRC\",\"status\":\"unknown\",\"action\":\"请在编辑器中人工确认，当前原理图接口无法可靠读取\"}],\"module\":\"电源去耦预演\",\"count\":2,\"dryRun\":true,\"saved\":false}"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "ms": 37,
+        "request": {
+          "jsonrpc": "2.0",
+          "id": 5,
+          "method": "tools/call",
+          "params": {
+            "name": "lceda_query_designators",
+            "arguments": {
+              "projectPath": "<TEMP>/ag-mcp-val\\Board",
+              "designators": [
+                "U1",
+                "C1"
+              ]
+            }
+          }
+        },
+        "response": {
+          "jsonrpc": "2.0",
+          "id": 5,
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"source\":\"local\",\"updatedAt\":\"2026-12-15T03:26:32.167Z\",\"components\":[{\"primitiveId\":\"p1\",\"pageUuid\":\"P1\",\"designator\":\"U1\",\"x\":50,\"y\":60,\"footprint\":\"QFN-32\",\"value\":\"ESP32\",\"nets\":[]},{\"primitiveId\":\"p2\",\"pageUuid\":\"P1\",\"designator\":\"C1\",\"x\":100,\"y\":120,\"footprint\":\"0603\",\"value\":\"100nF\",\"nets\":[]}],\"rawBytes\":529,\"prunedBytes\":361,\"reductionRatio\":0.3175}"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "ms": 19,
+        "request": {
+          "jsonrpc": "2.0",
+          "id": 6,
+          "method": "tools/call",
+          "params": {
+            "name": "lceda_query_region",
+            "arguments": {
+              "projectPath": "<TEMP>/ag-mcp-val\\Board",
+              "region": {
+                "minX": 0,
+                "minY": 0,
+                "maxX": 200,
+                "maxY": 200
+              }
+            }
+          }
+        },
+        "response": {
+          "jsonrpc": "2.0",
+          "id": 6,
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"source\":\"local\",\"updatedAt\":\"2026-12-15T03:26:32.167Z\",\"components\":[{\"primitiveId\":\"p1\",\"pageUuid\":\"P1\",\"designator\":\"U1\",\"x\":50,\"y\":60,\"footprint\":\"QFN-32\",\"value\":\"ESP32\",\"nets\":[]},{\"primitiveId\":\"p2\",\"pageUuid\":\"P1\",\"designator\":\"C1\",\"x\":100,\"y\":120,\"footprint\":\"0603\",\"value\":\"100nF\",\"nets\":[]}],\"wires\":[{\"primitiveId\":\"w1\",\"pageUuid\":\"P1\",\"net\":\"VCC\",\"line\":[50,60,100,120]}],\"rawBytes\":529,\"prunedBytes\":443,\"reductionRatio\":0.1625}"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "ms": 67,
+        "request": {
+          "jsonrpc": "2.0",
+          "id": 7,
+          "method": "tools/call",
+          "params": {
+            "name": "lceda_diff_since_snapshot",
+            "arguments": {
+              "snapshotId": "0999b6bac6c5d6d12eed95dd75c7d66145a991742482e3ce1777031c81e849e0"
+            }
+          }
+        },
+        "response": {
+          "jsonrpc": "2.0",
+          "id": 7,
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"snapshotId\":\"0999b6bac6c5d6d12eed95dd75c7d66145a991742482e3ce1777031c81e849e0\",\"files\":{\"added\":[],\"removed\":[],\"modified\":[]},\"structured\":{\"components\":{\"added\":[],\"removed\":[],\"modified\":[]},\"wires\":{\"added\":[],\"removed\":[],\"modified\":[]}},\"rawBytes\":1058,\"prunedBytes\":303,\"reductionRatio\":0.7136}"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "ms": 2,
+        "request": {
+          "jsonrpc": "2.0",
+          "id": 8,
+          "method": "tools/call",
+          "params": {
+            "name": "lceda_rollback",
+            "arguments": {
+              "snapshotId": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          }
+        },
+        "response": {
+          "jsonrpc": "2.0",
+          "id": 8,
+          "result": {
+            "isError": true,
+            "content": [
+              {
+                "type": "text",
+                "text": "ENOENT: no such file or directory, open '<TEMP>/ag-mcp-val\\workdir\\.turbo\\snapshots\\0000000000000000000000000000000000000000000000000000000000000000\\manifest.json'"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "ms": 1,
+        "request": {
+          "jsonrpc": "2.0",
+          "id": 9,
+          "method": "tools/call",
+          "params": {
+            "name": "lceda_rollback",
+            "arguments": {
+              "snapshotId": "invalid-id"
+            }
+          }
+        },
+        "response": {
+          "jsonrpc": "2.0",
+          "id": 9,
+          "error": {
+            "code": -32602,
+            "message": "未知工具或参数错误"
+          }
+        }
+      }
+    ]
+  }
+}
