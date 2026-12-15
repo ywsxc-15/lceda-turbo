@@ -2,6 +2,8 @@
 
 ## 未发布 · Phase 5
 
+- Step 5C 在 `f706f0b`（`v0.2.2-phase5b`）归档 [OpenAI 与 Google 宿主验证记录](docs/model-validation.md)。两家均通过三个离线案例及 Skill 配合 stdio MCP 的兼容性验证。DeepSeek 待测，Token 待验。
+
 - 在工程外 `.turbo/sessions/` 缓存会话 ID 30 秒，每次 `invoke` 无条件核验 `expectedProject`。
 - `benchmarks/live.js` 使用 Node 侧轮询探针和显式 invoke 超时，增加逐轮清理冷却、实时索引计量与保存后回执超时注入。
 - 归档 `0557776` 的[五轮真机对照与故障实测](docs/results/phase4-e2e.md)。子进程每轮 14 → 4，耗时中位数降 72.34%，JSON 字节中位数降 97.33%，Token 待验。OPEN 期间新增写 0，整目录回滚 7/7 文件 SHA-256 一致。

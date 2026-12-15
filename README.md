@@ -150,4 +150,4 @@ node src/cli.js doctor --timeout 8000 --json
 
 ## 交付记录
 
-[开发日志与 AI 分工](docs/development-log.md) · [Phase 5 模型验证模板（未测）](docs/model-validation.md) · [视频分镜（尚未发布）](docs/video-script.md) · [变更记录](CHANGELOG.md)。仓库仅提供合成夹具和脱敏实测摘要，不分发真实工程。
+[开发日志与 AI 分工](docs/development-log.md) · [Phase 5 模型验证记录（已验 OpenAI / Google，DeepSeek 待测）](docs/model-validation.md) · [视频分镜（尚未发布）](docs/video-script.md) · [变更记录](CHANGELOG.md)。仓库仅提供合成夹具和脱敏实测摘要，不分发真实工程。
