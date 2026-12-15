@@ -2,7 +2,7 @@
 
 更新时间：2026-12-14 22:51（UTC+8）
 仓库：`https://github.com/ywsxc-15/lceda-turbo`
-本地路径：`C:\Users\15248\Documents\Codex\2026-12-13\eda-eda-ai-lceda-turbo-ai\outputs\lceda-turbo`
+本地路径：`<REPO_ROOT>`
 当前标签：`v0.2.0-phase4b`（指向 Phase 4B 代码基线 `65c816d`）；上一节点 `v0.1.0-phase4a`
 当前 HEAD：本 HANDOFF 文档提交（在 `65c816d` 之上，仅文档变更；`5edf628` 是其首个文档提交，以 `git log` 为准）；Phase 4B 基线 28 commits、42 文件；含本文件后共 29 commits、43 个跟踪文件，工作区干净。
 许可证：MIT；公开仓库；赛事：嘉立创EDA AI驱动硬件开发工具生态热身赛 · 工具生态赛道。
@@ -67,7 +67,7 @@
 
 ### 1.4 真机已完成的事实（详细见 `docs/results/phase4-e2e.md`）
 
-- 隔离副本：`16P1D_EDA_complete`（3 页 ESP32/DC/RELAY，114 器件/116 导线；原工程 `F:\文档\LCEDA-Pro\projects\16P1D_EDA_complete` 未修改）。
+- 隔离副本：`16P1D_EDA_complete`（3 页 ESP32/DC/RELAY，114 器件/116 导线；原工程 `<EDA_PROJECT_ROOT>/16P1D_EDA_complete` 未修改）。
 - 第一轮：整目录快照 7 文件 `verified`；DC 页 `--live` 查询 C7/C8 `7820→425B`（0.9456）；缓存区域 `0.6482`；Source batch 放 C901/C902 + 2 段线 `saved:true`；modify C902→C903；diff 命中 `dc.esch2` 与 `.eprj3`；关闭测试进程后整目录 rollback 7/7 `verified`、diff 为空。
 - 真实代理注入：`WALL_MS=4235`（<5000），`elapsedMs=3838`，`timeoutMs=3600`，`affected=[lceda.cn, szlcsc.com, passport.jlc.com]`，三套规则匹配、无凭据泄露。
 - 真机交替基准：只完成 R1/R2（N=2）；R3 因 `Project load timeout`（连续开 Electron 窗口资源耗尽）中止；R4/R5 未执行。
@@ -117,7 +117,7 @@
 - **真机写入的完整性**：只验证了 C901/C902 放置、两段线、C902→C903 与文字回读；属性、网络连通性、非目标模块一致性未逐项核验；DRC/动态铺铜是人工检查项。
 - **`benchmarks/live.js` 新脚本尚未真机运行**：它是根据 5 轮脚本整理的独立复跑脚本（支持 `--copy`、`--rounds`、`--load-ms`、会话清理），尚未在真实 EDA 上执行；`benchmarks/live.js` 写死 `16P1D_EDA_complete` 的页面 UUID/原理图名/目标位号，换工程需改。
 - **GitHub Actions 尚未远程运行**：`.github/workflows/test.yml` 只做了本地静态检查；需 push 后由 GitHub 实际跑一次确认。
-- **`docs/results/` 与 `handoff` 的关系**：仓库内已放脱敏 raw JSON（`docs/results/raw/`）；原始终端日志含本机路径、未入库，仅 Lead 工作区 `F:\文档\deepseek-harness\default-workspace\handoff\` 有归档。不要尝试把带路径日志直接提交。
+- **`docs/results/` 与 `handoff` 的关系**：仓库内已放脱敏 raw JSON（`docs/results/raw/`）；原始终端日志含本机路径、未入库，仅 Lead 工作区 `<LEAD_WORKSPACE>/handoff/` 有归档。不要尝试把带路径日志直接提交。
 - **旧测试 PID 2432**：Phase 4B 收尾时 Antigravity 已清理临时目录/会话；残留测试进程 2432 由 DSH Lead 手动结束；用户窗口 PID 23488 保持正常。
 
 ### 3.2 真实 EDA/代码边界（已知限制，不是本轮待修 bug）
@@ -161,7 +161,7 @@
 
 ### 4.3 不要做的事
 
-- 不要在未隔离副本上执行真实 EDA 写入；不要直接改 `F:\文档\LCEDA-Pro\projects\16P1D_EDA_complete`。
+- 不要在未隔离副本上执行真实 EDA 写入；不要直接改 `<EDA_PROJECT_ROOT>/16P1D_EDA_complete`。
 - 不要使用画布 `sch_PrimitiveComponent.create`/`sch_PrimitiveWire.create` 作为 CLI 写盘路径。
 - 不要调用/假设 `sch_Document.waitForAllDocsConsistent`。
 - 不要让锁/待核实/熔断文件进入快照；不要只快照内层 `.eprj3`。
@@ -175,9 +175,9 @@
 
 ### 5.1 路径
 
-- 项目：`C:\Users\15248\Documents\Codex\2026-12-13\eda-eda-ai-lceda-turbo-ai\outputs\lceda-turbo`
-- 原工程（不要动）：`F:\文档\LCEDA-Pro\projects\16P1D_EDA_complete`
-- Lead 审计/交接工作区：`F:\文档\deepseek-harness\default-workspace`
+- 项目：`<REPO_ROOT>`
+- 原工程（不要动）：`<EDA_PROJECT_ROOT>/16P1D_EDA_complete`
+- Lead 审计/交接工作区：`<LEAD_WORKSPACE>`
   - `audit/compliance-audit.md`（合规审计）
   - `audit/phase3-code-audit.md`（独立代码审计）
   - `lead_to_agy.md`（协同/口径记录）
@@ -187,7 +187,7 @@
 ### 5.2 必跑命令
 
 ```powershell
-cd 'C:\Users\15248\Documents\Codex\2026-12-13\eda-eda-ai-lceda-turbo-ai\outputs\lceda-turbo'
+cd '<REPO_ROOT>'
 node --test
 node benchmarks/run.js --json
 git status -sb

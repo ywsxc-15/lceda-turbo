@@ -2,7 +2,8 @@
 
 ## 未发布 · Phase 5
 
-- Step 5C 在 `f706f0b`（`v0.2.2-phase5b`）归档 [OpenAI 与 Google 宿主验证记录](docs/model-validation.md)。两家均通过三个离线案例及 Skill 配合 stdio MCP 的兼容性验证。DeepSeek 待测，Token 待验。
+- Step 5C 完成 [OpenAI、Google、DeepSeek 三厂商验证](docs/model-validation.md)。三家在同一代码基线 `f706f0b` 上均通过离线三案例和 `SKILL.md` 配合 stdio MCP 的验证。Token 待验。
+- 按 DSH Lead 终审整改单脱敏历史交接文档 `HANDOFF.md` 中的 8 处本机路径。
 
 - 在工程外 `.turbo/sessions/` 缓存会话 ID 30 秒，每次 `invoke` 无条件核验 `expectedProject`。
 - `benchmarks/live.js` 使用 Node 侧轮询探针和显式 invoke 超时，增加逐轮清理冷却、实时索引计量与保存后回执超时注入。
