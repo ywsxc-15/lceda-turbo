@@ -1,0 +1,124 @@
+{
+  "commit": "0557776",
+  "recordedAt": "2026-12-15",
+  "lcedaPro": "4.1.105.0339a6cd",
+  "environment": "live-eda",
+  "node": "v24.15.0",
+  "platform": "win32",
+  "mode": "all",
+  "plannedRounds": 5,
+  "loadMs": 150000,
+  "runs": [
+    {
+      "round": 1,
+      "baseline": {
+        "elapsedMs": 65562,
+        "agentToolCalls": null,
+        "lcedaSubprocessCalls": 14,
+        "bytes": 119895,
+        "verifiedCount": 6
+      },
+      "turbo": {
+        "elapsedMs": 19225,
+        "agentToolCalls": 4,
+        "lcedaSubprocessCalls": 4,
+        "bytes": 3198,
+        "liveQueryMs": 5468,
+        "indexCacheBytes": 11497,
+        "verifiedCount": 6
+      }
+    },
+    {
+      "round": 2,
+      "turbo": {
+        "elapsedMs": 18725,
+        "agentToolCalls": 4,
+        "lcedaSubprocessCalls": 4,
+        "bytes": 3198,
+        "liveQueryMs": 5383,
+        "indexCacheBytes": 11497,
+        "verifiedCount": 6
+      },
+      "baseline": {
+        "elapsedMs": 63128,
+        "agentToolCalls": null,
+        "lcedaSubprocessCalls": 14,
+        "bytes": 119895,
+        "verifiedCount": 6
+      }
+    },
+    {
+      "round": 3,
+      "baseline": {
+        "elapsedMs": 71552,
+        "agentToolCalls": null,
+        "lcedaSubprocessCalls": 14,
+        "bytes": 119895,
+        "verifiedCount": 6
+      },
+      "turbo": {
+        "elapsedMs": 15132,
+        "agentToolCalls": 4,
+        "lcedaSubprocessCalls": 4,
+        "bytes": 3198,
+        "liveQueryMs": 3660,
+        "indexCacheBytes": 11497,
+        "verifiedCount": 6
+      }
+    },
+    {
+      "round": 4,
+      "turbo": {
+        "elapsedMs": 14558,
+        "agentToolCalls": 4,
+        "lcedaSubprocessCalls": 4,
+        "bytes": 3198,
+        "liveQueryMs": 3793,
+        "indexCacheBytes": 11497,
+        "verifiedCount": 6
+      },
+      "baseline": {
+        "elapsedMs": 60678,
+        "agentToolCalls": null,
+        "lcedaSubprocessCalls": 14,
+        "bytes": 119896,
+        "verifiedCount": 6
+      }
+    },
+    {
+      "round": 5,
+      "baseline": {
+        "elapsedMs": 58023,
+        "agentToolCalls": null,
+        "lcedaSubprocessCalls": 14,
+        "bytes": 119896,
+        "verifiedCount": 6
+      },
+      "turbo": {
+        "elapsedMs": 17460,
+        "agentToolCalls": 4,
+        "lcedaSubprocessCalls": 4,
+        "bytes": 3198,
+        "liveQueryMs": 5202,
+        "indexCacheBytes": 11497,
+        "verifiedCount": 6
+      }
+    }
+  ],
+  "fault": {
+    "injection": "timeout-after-save",
+    "writes": 1,
+    "verifyDelaysMs": [
+      2000,
+      3000,
+      5000
+    ],
+    "stateBeforeReset": "OPEN",
+    "writesWhileOpen": 0,
+    "wrongIdRejected": true,
+    "stateAfterReset": "CLOSED",
+    "sessionExited": true,
+    "restoredFiles": 7,
+    "sha256MatchPercent": 100
+  }
+}

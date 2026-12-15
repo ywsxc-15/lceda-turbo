@@ -6,7 +6,8 @@
   "sources": [
     "raw/e2e-step12-sanitized.json",
     "raw/bench-2rounds-sanitized.json",
-    "raw/proxy-fault-sanitized.json"
+    "raw/proxy-fault-sanitized.json",
+    "raw/bench-5rounds-fault-sanitized.json"
   ],
   "project": {
     "name": "16P1D_EDA_complete",
@@ -34,6 +35,11 @@
     "totalWires": 116,
     "maxX": 860,
     "maxY": 705
+  },
+  "phase4B": {
+    "tag": "v0.2.0-phase4b",
+    "commit": "65c816d",
+    "historicalFields": ["e2e", "benchmark"]
   },
   "e2e": {
     "snapshot": {
@@ -319,6 +325,186 @@
         "noProxy": "lceda.cn,szlcsc.com,passport.jlc.com"
       },
       "credentialsLeaked": false
+    }
+  },
+  "phase5B": {
+    "commit": "0557776",
+    "recordedAt": "2026-12-15",
+    "source": "raw/bench-5rounds-fault-sanitized.json",
+    "mode": "all",
+    "loadMs": 150000,
+    "plannedRounds": 5,
+    "completedRounds": 5,
+    "firstByRound": [
+      "baseline",
+      "turbo",
+      "baseline",
+      "turbo",
+      "baseline"
+    ],
+    "cleanup": "session close --destroy，必要时 abort，冷却 3000 ms",
+    "timing": "工程就绪后计时，含首次 --live 建索引，不含打开与加载",
+    "runs": [
+      {
+        "round": 1,
+        "baseline": {
+          "elapsedMs": 65562,
+          "agentToolCalls": null,
+          "lcedaSubprocessCalls": 14,
+          "bytes": 119895,
+          "verifiedCount": 6
+        },
+        "turbo": {
+          "elapsedMs": 19225,
+          "agentToolCalls": 4,
+          "lcedaSubprocessCalls": 4,
+          "bytes": 3198,
+          "liveQueryMs": 5468,
+          "indexCacheBytes": 11497,
+          "verifiedCount": 6
+        }
+      },
+      {
+        "round": 2,
+        "turbo": {
+          "elapsedMs": 18725,
+          "agentToolCalls": 4,
+          "lcedaSubprocessCalls": 4,
+          "bytes": 3198,
+          "liveQueryMs": 5383,
+          "indexCacheBytes": 11497,
+          "verifiedCount": 6
+        },
+        "baseline": {
+          "elapsedMs": 63128,
+          "agentToolCalls": null,
+          "lcedaSubprocessCalls": 14,
+          "bytes": 119895,
+          "verifiedCount": 6
+        }
+      },
+      {
+        "round": 3,
+        "baseline": {
+          "elapsedMs": 71552,
+          "agentToolCalls": null,
+          "lcedaSubprocessCalls": 14,
+          "bytes": 119895,
+          "verifiedCount": 6
+        },
+        "turbo": {
+          "elapsedMs": 15132,
+          "agentToolCalls": 4,
+          "lcedaSubprocessCalls": 4,
+          "bytes": 3198,
+          "liveQueryMs": 3660,
+          "indexCacheBytes": 11497,
+          "verifiedCount": 6
+        }
+      },
+      {
+        "round": 4,
+        "turbo": {
+          "elapsedMs": 14558,
+          "agentToolCalls": 4,
+          "lcedaSubprocessCalls": 4,
+          "bytes": 3198,
+          "liveQueryMs": 3793,
+          "indexCacheBytes": 11497,
+          "verifiedCount": 6
+        },
+        "baseline": {
+          "elapsedMs": 60678,
+          "agentToolCalls": null,
+          "lcedaSubprocessCalls": 14,
+          "bytes": 119896,
+          "verifiedCount": 6
+        }
+      },
+      {
+        "round": 5,
+        "baseline": {
+          "elapsedMs": 58023,
+          "agentToolCalls": null,
+          "lcedaSubprocessCalls": 14,
+          "bytes": 119896,
+          "verifiedCount": 6
+        },
+        "turbo": {
+          "elapsedMs": 17460,
+          "agentToolCalls": 4,
+          "lcedaSubprocessCalls": 4,
+          "bytes": 3198,
+          "liveQueryMs": 5202,
+          "indexCacheBytes": 11497,
+          "verifiedCount": 6
+        }
+      }
+    ],
+    "g1": {
+      "lcedaSubprocessCalls": {
+        "baseline": 14,
+        "turbo": 4
+      },
+      "agentToolCalls": {
+        "baseline": null,
+        "turbo": 4
+      },
+      "reductionPct": 71.43,
+      "thresholdPct": 70,
+      "passed": true,
+      "change": "Phase 4B 14 → 6（57.14%）。Phase 5A/5B 工程外 .turbo/sessions/ 缓存 30 秒，每次 invoke 无条件校验 expectedProject，脚本基线不统计上层命令。"
+    },
+    "g2": {
+      "medianMs": {
+        "baseline": 63128,
+        "turbo": 17460
+      },
+      "reductionPct": 72.34,
+      "roundReductionPct": [
+        70.68,
+        70.34,
+        78.85,
+        76.01,
+        69.91
+      ],
+      "thresholdPct": 40,
+      "passed": true
+    },
+    "g3": {
+      "metric": "模型可见紧凑 JSON UTF-8 字节",
+      "medianBytes": {
+        "baseline": 119895,
+        "turbo": 3198
+      },
+      "byteReductionPct": 97.33,
+      "medianLiveQueryMs": 5202,
+      "indexCacheBytes": 11497,
+      "cacheIncludedInContext": false,
+      "tokens": null,
+      "tokenStatus": "Token 待验。仓库零第三方依赖，未内置分词器，后续跨厂商验证或固定模型与分词器另测，不能用字节降幅替代。"
+    },
+    "g4": {
+      "fault": {
+        "injection": "timeout-after-save",
+        "writes": 1,
+        "verifyDelaysMs": [
+          2000,
+          3000,
+          5000
+        ],
+        "stateBeforeReset": "OPEN",
+        "writesWhileOpen": 0,
+        "wrongIdRejected": true,
+        "stateAfterReset": "CLOSED",
+        "sessionExited": true,
+        "restoredFiles": 7,
+        "sha256MatchPercent": 100
+      },
+      "verification": "实写保存返回后注入回执超时，三次绕过缓存实时只读核验后 OPEN，拒绝 batch、rollback 和全零 snapshotId，人工确认正确 snapshotId 后 CLOSED。测试窗口进程退出后整目录回滚 7/7 文件 SHA-256 一致。",
+      "proxySource": "Phase 4B benchmark.liveProxyFaultTest (curl.exe)",
+      "proxyWallClockMs": 4235,
+      "proxyLimitMs": 5000
     }
   }
 }
