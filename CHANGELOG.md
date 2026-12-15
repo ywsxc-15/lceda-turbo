@@ -1,6 +1,12 @@
 # 变更记录
 
-## 未发布 · Phase 4B
+## 未发布 · Phase 5
+
+- 在工程外 `.turbo/sessions/` 缓存会话 ID 30 秒，每次 `invoke` 无条件核验 `expectedProject`。
+- `benchmarks/live.js` 使用 Node 侧轮询探针和显式 invoke 超时，增加逐轮清理冷却、实时索引计量与保存后回执超时注入。
+- 归档 `0557776` 的[五轮真机对照与故障实测](docs/results/phase4-e2e.md)。子进程每轮 14 → 4，耗时中位数降 72.34%，JSON 字节中位数降 97.33%，Token 待验。OPEN 期间新增写 0，整目录回滚 7/7 文件 SHA-256 一致。
+
+## Phase 4B · 65c816d (v0.2.0-phase4b)
 
 - Windows 顶层目录重命名因 EPERM、EBUSY、EACCES 失败时，先校验备份再原地恢复。同步失败尝试回退并复核，非原子。操作前关闭测试编辑器并等待进程退出。
 - 增加回滚故障注入测试、Node 24 离线 CI 和独立的真机对照脚本。
